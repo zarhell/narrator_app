@@ -1,0 +1,23 @@
+07:43:26 | INFO    | narrador | Descargando qwen3 de VRAM...
+07:43:39 | INFO    | narrador | [qwen3] escena 901: Sin título
+07:43:39 | INFO    | narrador | [qwen3] escena 902: Sin título
+07:43:39 | INFO    | narrador | [qwen3] escena 903: Sin título
+07:43:39 | INFO    | narrador | Síntesis concurrente con 2 workers
+07:43:39 | INFO    | narrador | [qwen3] escena 901: Sin título
+07:43:39 | INFO    | narrador | [qwen3] escena 902: Sin título
+07:43:39 | INFO    | narrador | [qwen3] escena 903: Sin título
+07:44:23 | INFO    | narrador | Descargando qwen3 de VRAM...
+07:44:23 | INFO    | narrador | [qwen3] escena 900: Sin título
+07:44:23 | INFO    | narrador | [qwen3] escena 901: Sin título
+07:44:23 | INFO    | narrador | [qwen3] escena 902: Sin título
+07:44:49 | WARNING | narrador | torch no instalado — usando CPU
+07:44:49 | WARNING | narrador | torch no instalado — usando CPU
+07:44:49 | WARNING | narrador | torch no instalado — usando CPU
+08:31:54 | INFO    | narrador | Descargando qwen3 de VRAM...
+08:31:54 | INFO    | narrador | [qwen3] escena 900: Sin título
+08:31:54 | INFO    | narrador | [qwen3] escena 901: Sin título
+08:31:54 | INFO    | narrador | [qwen3] escena 902: Sin título
+08:32:29 | INFO    | narrador | Descargando qwen3 de VRAM...
+08:32:29 | INFO    | narrador | [qwen3] escena 900: Sin título
+08:32:29 | INFO    | narrador | [qwen3] escena 901: Sin título
+08:32:29 | INFO    | narrador | [qwen3] escena 902: Sin título

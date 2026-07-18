@@ -1,0 +1,20 @@
+# Core
+anthropic>=0.25.0
+pydub>=0.25.1
+rich>=13.7.0
+yt-dlp>=2024.4.9
+pygame>=2.5.2
+
+# Azure TTS (fallback opcional)
+azure-cognitiveservices-speech>=1.37.0
+
+# TTS local — instalación manual por motor:
+# IndexTTS2 → instalar desde su repo: pip install -r models/IndexTTS2/requirements.txt
+# Qwen3 TTS → pip install transformers torch torchaudio
+# DIA       → pip install -e models/DIA/
+
+# Dependencias comunes para TTS local (instalar si usas cualquier motor local):
+# torch>=2.2.0           (con soporte CUDA para tu GPU)
+# torchaudio>=2.2.0
+# transformers>=4.41.0
+# accelerate>=0.30.0
