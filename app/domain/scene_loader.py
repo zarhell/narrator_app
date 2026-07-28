@@ -18,9 +18,9 @@ class Scene:
     emotion:                  str    = ""
     ambient_file:             str | None = None
     ost_file:                 str | None = None
+    fx_files:                 dict[str, str] = field(default_factory=dict)
     ambient_intro_description: str   = ""
     original_text:            str    = ""
-    ssml:                     str    = ""
     emotion_intensity:        float  = 1.0
     dialogue_tags:            list   = field(default_factory=list)
     chapter:                  int    = 1
@@ -70,9 +70,7 @@ class Scene:
 
     @property
     def text_preview(self) -> str:
-        text = self.original_text or self.ssml or ""
-        # Limpiar tags SSML para preview
-        text = re.sub(r"<[^>]+>", "", text)
+        text = self.original_text or ""
         return text[:200].strip() + ("..." if len(text) > 200 else "")
 
 
@@ -125,9 +123,9 @@ class SceneLoader:
             emotion=data.get("emotion", ""),
             ambient_file=data.get("ambient_file"),
             ost_file=data.get("ost_file"),
+            fx_files=data.get("fx_files", {}),
             ambient_intro_description=data.get("ambient_intro_description", ""),
             original_text=data.get("original_text", ""),
-            ssml=data.get("ssml", ""),
             emotion_intensity=float(data.get("emotion_intensity", 1.0)),
             dialogue_tags=data.get("dialogue_tags", []),
         )

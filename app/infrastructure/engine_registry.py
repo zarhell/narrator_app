@@ -12,14 +12,13 @@ Responsabilidades:
 """
 from typing import Callable, Optional
 
-from .azure_tts    import AzureEngine
 from .config       import AppConfig
-from .emotion_map  import EmotionMapper
-from .enums        import Engine
+from ..domain.emotion_map  import EmotionMapper
+from ..domain.enums        import Engine
 from .local_tts    import IndexTTS2Engine, Qwen3Engine, DIAEngine
 from .logging_util import notify
-from .scene_loader import Scene
-from .tts_protocol import TTSEngine
+from ..domain.scene_loader import Scene
+from ..domain.tts_protocol import TTSEngine
 
 
 class EngineRegistry:
@@ -35,7 +34,6 @@ class EngineRegistry:
             Engine.INDEXTTS2: lambda: IndexTTS2Engine(self.cfg, self.mapper),
             Engine.QWEN3:     lambda: Qwen3Engine(self.cfg, self.mapper),
             Engine.DIA:       lambda: DIAEngine(self.cfg, self.mapper),
-            Engine.AZURE:     lambda: AzureEngine(self.cfg),
         }
 
         self._instances: dict[Engine, TTSEngine] = {}
@@ -71,12 +69,12 @@ class EngineRegistry:
         # DIA no tiene soporte nativo de español, así que nunca se elige en
         # modo auto (queda disponible solo por selección manual). Emoción
         # fuerte o diálogo van a IndexTTS2 (validado en español); el resto
-        # de la narración va a Qwen3-TTS.
+        # de la narración va a Qwen3-TTS. Sin motor local disponible, no hay
+        # fallback de nube (Azure removido, RF-05): Engine.NONE.
         rules: list[tuple[bool, Engine]] = [
             (self.mapper.is_strong_emotion(scene) and avail[Engine.INDEXTTS2], Engine.INDEXTTS2),
             (self.mapper.has_dialogue(scene) and avail[Engine.INDEXTTS2],      Engine.INDEXTTS2),
             (avail[Engine.QWEN3],                                              Engine.QWEN3),
-            (avail[Engine.AZURE],                                              Engine.AZURE),
         ]
         for condition, engine in rules:
             if condition:

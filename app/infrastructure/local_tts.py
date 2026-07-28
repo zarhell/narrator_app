@@ -18,11 +18,11 @@ from pathlib import Path
 from typing import Optional
 
 from .config       import AppConfig
-from .emotion_map  import EmotionMapper
-from .enums        import Engine
+from ..domain.emotion_map  import EmotionMapper
+from ..domain.enums        import Engine
 from .logging_util import log, notify
-from .scene_loader import Scene
-from .tts_protocol import SynthesisResult
+from ..domain.scene_loader import Scene
+from ..domain.tts_protocol import SynthesisResult
 
 
 # ── Utilidades comunes ────────────────────────────────────────────────────────

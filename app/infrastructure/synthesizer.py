@@ -14,12 +14,12 @@ from pathlib import Path
 from typing import Optional
 
 from .config         import AppConfig, VOICE_DIR
-from .emotion_map    import EmotionMapper
+from ..domain.emotion_map    import EmotionMapper
 from .engine_registry import EngineRegistry
-from .enums          import Engine
+from ..domain.enums          import Engine
 from .logging_util   import notify
-from .scene_loader   import Scene
-from .tts_protocol   import SynthesisResult
+from ..domain.scene_loader   import Scene
+from ..domain.tts_protocol   import SynthesisResult
 
 
 class Synthesizer:

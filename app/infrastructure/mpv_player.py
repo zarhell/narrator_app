@@ -1,5 +1,5 @@
 """
-mpv_player.py — Controlador de mpv para streaming de audio de YouTube.
+mpv_player.py — Controlador de mpv para reproducir archivos de audio locales.
 Maneja procesos mpv independientes para voz, ambiente y OST.
 Usa IPC socket para control en tiempo real (pause, volume, stop).
 """
@@ -27,9 +27,9 @@ class PlayerState:
 class MpvPlayer:
     """
     Controla tres instancias mpv simultáneas:
-      - VOICE   : voz narrada (archivo local o stream)
-      - AMBIENT : efecto de ambiente de YouTube (loop)
-      - OST     : música de fondo de YouTube (loop)
+      - VOICE   : voz narrada (archivo local)
+      - AMBIENT : efecto de ambiente (archivo local, loop)
+      - OST     : música de fondo (archivo local, loop)
     """
 
     CHANNELS = ("voice", "ambient", "ost")

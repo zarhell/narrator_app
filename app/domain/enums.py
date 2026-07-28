@@ -13,7 +13,6 @@ class Engine(str, Enum):
     INDEXTTS2 = "indextts2"
     QWEN3     = "qwen3"
     DIA       = "dia"
-    AZURE     = "azure"
     NONE      = "none"
 
     @classmethod

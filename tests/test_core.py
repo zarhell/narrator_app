@@ -8,20 +8,18 @@ automática, síntesis batch y planificación de reproducción.
 Ejecutar:  python -m pytest tests/  (o)  python tests/test_core.py
 """
 import sys
-import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from app.config           import AppConfig
-from app.enums            import Engine, Emotion, Channel, STRONG_EMOTIONS
-from app.scene_loader     import Scene, Chapter
-from app.tts_protocol     import TTSEngine, SynthesisResult
-from app.engine_registry  import EngineRegistry
-from app.synthesizer      import Synthesizer
-from app.emotion_map      import EmotionMapper
-from app.playback_controller import PlaybackController, AudioSource
-from app.yt_cache         import YTCache
+from app.infrastructure.config           import AppConfig, AMBIENT_DIR, OST_DIR
+from app.domain.enums            import Engine, Emotion, STRONG_EMOTIONS
+from app.domain.scene_loader     import Scene
+from app.domain.tts_protocol     import TTSEngine, SynthesisResult
+from app.infrastructure.engine_registry  import EngineRegistry
+from app.infrastructure.synthesizer      import Synthesizer
+from app.domain.emotion_map      import EmotionMapper
+from app.infrastructure.playback_controller import PlaybackController, AudioSource
 
 
 class MockEngine:
@@ -51,7 +49,7 @@ def test_protocol_conformance():
 def test_enums():
     assert Engine.from_str("qwen3") is Engine.QWEN3
     assert Engine.from_str("xxx") is Engine.AUTO
-    assert Engine.DIA.is_local and not Engine.AZURE.is_local
+    assert Engine.DIA.is_local
     assert Emotion.from_str("épico") in STRONG_EMOTIONS
 
 
@@ -88,7 +86,7 @@ def test_registry_auto_resolution():
     cfg = AppConfig()
     cfg.tts_engine = Engine.AUTO.value
     reg = EngineRegistry(cfg)
-    for e in (Engine.INDEXTTS2, Engine.QWEN3, Engine.DIA, Engine.AZURE):
+    for e in (Engine.INDEXTTS2, Engine.QWEN3, Engine.DIA):
         reg._factories[e] = lambda: MockEngine()
     # Diálogo (sin emoción fuerte) → IndexTTS2, validado en español
     assert reg.resolve(Scene(scene_id=1, original_text="—Hola.")) is Engine.INDEXTTS2
@@ -102,7 +100,7 @@ def test_dia_never_auto_selected():
     cfg = AppConfig()
     cfg.tts_engine = Engine.AUTO.value
     reg = EngineRegistry(cfg)
-    for e in (Engine.INDEXTTS2, Engine.QWEN3, Engine.DIA, Engine.AZURE):
+    for e in (Engine.INDEXTTS2, Engine.QWEN3, Engine.DIA):
         reg._factories[e] = lambda: MockEngine()
 
     short_dialogue = "—Corre —gritó."
@@ -135,29 +133,28 @@ def test_synthesizer_batch():
         synth.voice_path(s).unlink(missing_ok=True)
 
 
-def test_playback_plan():
-    class FakeCache:
-        def has_scene_audio(self, s, c): return True
-        def get_scene_audio(self, s, c):
-            return {"url": "u", "title": f"{c}", "stream_url": "stream"}
-        def set_scene_audio(self, *a, **k): pass
+def test_playback_plan_uses_local_files():
+    """Sin YouTube: build_plan() resuelve ambiente/OST desde archivos locales
+    referenciados en la Scene (RF-04)."""
+    ambient_name, ost_name = "test_ambient_pc.mp3", "test_ost_pc.mp3"
+    (AMBIENT_DIR / ambient_name).write_bytes(b"fake")
+    (OST_DIR / ost_name).write_bytes(b"fake")
+    try:
+        pc = PlaybackController(AppConfig(), None, None)
+        scene = Scene(scene_id=1, ambient_file=ambient_name, ost_file=ost_name)
+        plan = pc.build_plan(scene)
+        assert plan.source is AudioSource.LAYERED
+        assert plan.ambient_path == AMBIENT_DIR / ambient_name
+        assert plan.ost_path == OST_DIR / ost_name
+    finally:
+        (AMBIENT_DIR / ambient_name).unlink(missing_ok=True)
+        (OST_DIR / ost_name).unlink(missing_ok=True)
 
-    class FakeYT:
-        def get_stream_url(self, u): return "resolved"
 
-    pc = PlaybackController(AppConfig(), None, None, FakeYT(), FakeCache())
-    plan = pc.build_plan(Scene(scene_id=1))
-    assert plan.source is AudioSource.LAYERED
-    assert plan.ambient_stream == "stream"
-
-
-def test_cache_atomic():
-    tmp = Path(tempfile.mktemp(suffix=".json"))
-    c = YTCache(tmp)
-    c.set_scene_audio(1, Channel.AMBIENT.value, url="u", title="t")
-    assert not tmp.with_suffix(".json.tmp").exists()
-    assert YTCache(tmp).get_scene_audio(1, Channel.AMBIENT.value)["title"] == "t"
-    tmp.unlink(missing_ok=True)
+def test_playback_plan_none_without_audio():
+    pc = PlaybackController(AppConfig(), None, None)
+    plan = pc.build_plan(Scene(scene_id=999))
+    assert plan.source is AudioSource.NONE
 
 
 def _run_all():

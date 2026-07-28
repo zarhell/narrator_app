@@ -7,9 +7,7 @@ import os
 
 # Verificar dependencias antes de importar
 REQUIRED = {
-    "rich": "rich", "pygame": "pygame", "anthropic": "anthropic",
-    "azure.cognitiveservices.speech": "azure-cognitiveservices-speech",
-    "pydub": "pydub",
+    "rich": "rich", "pygame": "pygame", "pydub": "pydub",
 }
 missing = []
 for module_name, pip_name in REQUIRED.items():
@@ -23,7 +21,7 @@ if missing:
     print(f"  pip install {' '.join(missing)}")
     sys.exit(1)
 
-from app.ui import NarratorApp
+from app.interface.ui import NarratorApp
 
 if __name__ == "__main__":
     app = NarratorApp()
