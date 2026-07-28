@@ -25,6 +25,16 @@ class IndexTTS2Params:
     speed:   float = 1.0
     pitch:   float = 0.0    # semitones, -6 a +6
 
+    def to_emo_vector(self) -> list[float]:
+        """
+        Orden fijo que espera IndexTTS2.infer(emo_vector=...):
+        [happy, angry, sad, afraid, disgusted, melancholic, surprised, calm].
+        No modelamos melancholic/surprised (sin equivalente en _EMOTION_TABLE)
+        y mapeamos "neutral" al slot "calm", que es su análogo más cercano.
+        """
+        return [self.happy, self.angry, self.sad, self.fearful,
+                self.disgust, 0.0, 0.0, self.neutral]
+
 
 @dataclass
 class Qwen3Params:

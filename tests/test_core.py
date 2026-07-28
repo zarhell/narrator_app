@@ -90,40 +90,36 @@ def test_registry_auto_resolution():
     reg = EngineRegistry(cfg)
     for e in (Engine.INDEXTTS2, Engine.QWEN3, Engine.DIA, Engine.AZURE):
         reg._factories[e] = lambda: MockEngine()
-    # Diálogo corto (< dia_max_chars) → DIA
-    assert reg.resolve(Scene(scene_id=1, original_text="—Hola.")) is Engine.DIA
+    # Diálogo (sin emoción fuerte) → IndexTTS2, validado en español
+    assert reg.resolve(Scene(scene_id=1, original_text="—Hola.")) is Engine.INDEXTTS2
     assert reg.resolve(Scene(scene_id=2, emotion="épico")) is Engine.INDEXTTS2
     assert reg.resolve(Scene(scene_id=3, emotion="calma")) is Engine.QWEN3
 
 
-def test_dia_threshold_avoids_long_dialogue():
-    """DIA (de pago) NO debe usarse en fragmentos largos, aun con diálogo."""
+def test_dia_never_auto_selected():
+    """DIA no tiene soporte nativo de español: nunca se elige en modo auto,
+    ni siquiera con diálogo corto (antes el umbral dia_max_chars lo permitía)."""
     cfg = AppConfig()
     cfg.tts_engine = Engine.AUTO.value
     reg = EngineRegistry(cfg)
     for e in (Engine.INDEXTTS2, Engine.QWEN3, Engine.DIA, Engine.AZURE):
         reg._factories[e] = lambda: MockEngine()
-
-    long_dialogue = "—" + ("Palabras de diálogo muy largas. " * 40)  # >500 chars
-    assert len(long_dialogue) > cfg.dia_max_chars
-    # Aunque tiene diálogo, es largo → NO va a DIA, cae a Qwen3
-    assert reg.resolve(Scene(scene_id=1, original_text=long_dialogue)) is Engine.QWEN3
 
     short_dialogue = "—Corre —gritó."
-    assert len(short_dialogue) < cfg.dia_max_chars
-    assert reg.resolve(Scene(scene_id=2, original_text=short_dialogue)) is Engine.DIA
+    assert reg.resolve(Scene(scene_id=1, original_text=short_dialogue)) is Engine.INDEXTTS2
+
+    long_dialogue = "—" + ("Palabras de diálogo muy largas. " * 40)
+    assert reg.resolve(Scene(scene_id=2, original_text=long_dialogue)) is Engine.INDEXTTS2
 
 
-def test_dia_threshold_zero_disables_dia():
-    """dia_max_chars=0 desactiva DIA por completo en modo auto."""
+def test_dia_manual_override_still_works():
+    """DIA sigue disponible por selección manual (tts_engine='dia');
+    solo se excluyó de la resolución automática."""
     cfg = AppConfig()
-    cfg.tts_engine = Engine.AUTO.value
-    cfg.dia_max_chars = 0
+    cfg.tts_engine = Engine.DIA.value
     reg = EngineRegistry(cfg)
-    for e in (Engine.INDEXTTS2, Engine.QWEN3, Engine.DIA, Engine.AZURE):
-        reg._factories[e] = lambda: MockEngine()
-    # Diálogo corto pero DIA deshabilitado → Qwen3
-    assert reg.resolve(Scene(scene_id=1, original_text="—Hola.")) is Engine.QWEN3
+    reg._factories[Engine.DIA] = lambda: MockEngine()
+    assert reg.resolve(Scene(scene_id=1)) is Engine.DIA
 
 
 def test_synthesizer_batch():

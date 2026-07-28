@@ -68,21 +68,13 @@ class EngineRegistry:
 
         avail = self.availability()
 
-        # DIA es de pago: en modo auto solo se enruta a él cuando el
-        # fragmento es corto (< dia_max_chars) y el umbral está habilitado.
-        # Así se evita cualquier costo accidental en narraciones largas.
-        text_len   = len(scene.original_text or "")
-        dia_ok     = (
-            self.cfg.dia_max_chars > 0
-            and text_len < self.cfg.dia_max_chars
-            and self.mapper.has_dialogue(scene)
-            and avail[Engine.DIA]
-        )
-
-        # Reglas en orden de prioridad: (condición, motor)
+        # DIA no tiene soporte nativo de español, así que nunca se elige en
+        # modo auto (queda disponible solo por selección manual). Emoción
+        # fuerte o diálogo van a IndexTTS2 (validado en español); el resto
+        # de la narración va a Qwen3-TTS.
         rules: list[tuple[bool, Engine]] = [
-            (dia_ok,                                                          Engine.DIA),
             (self.mapper.is_strong_emotion(scene) and avail[Engine.INDEXTTS2], Engine.INDEXTTS2),
+            (self.mapper.has_dialogue(scene) and avail[Engine.INDEXTTS2],      Engine.INDEXTTS2),
             (avail[Engine.QWEN3],                                              Engine.QWEN3),
             (avail[Engine.AZURE],                                              Engine.AZURE),
         ]

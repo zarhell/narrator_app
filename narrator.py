@@ -6,17 +6,21 @@ import sys
 import os
 
 # Verificar dependencias antes de importar
-REQUIRED = ["rich", "pygame", "anthropic", "azure.cognitiveservices.speech", "pydub"]
+REQUIRED = {
+    "rich": "rich", "pygame": "pygame", "anthropic": "anthropic",
+    "azure.cognitiveservices.speech": "azure-cognitiveservices-speech",
+    "pydub": "pydub",
+}
 missing = []
-for pkg in REQUIRED:
+for module_name, pip_name in REQUIRED.items():
     try:
-        __import__(pkg.replace(".", "_") if "." in pkg else pkg)
+        __import__(module_name)
     except ImportError:
-        missing.append(pkg)
+        missing.append(pip_name)
 
 if missing:
     print("Faltan dependencias. Ejecuta:")
-    print(f"  pip install {' '.join(missing).replace('azure.cognitiveservices.speech', 'azure-cognitiveservices-speech')}")
+    print(f"  pip install {' '.join(missing)}")
     sys.exit(1)
 
 from app.ui import NarratorApp

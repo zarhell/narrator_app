@@ -17,6 +17,8 @@ BASE_DIR      = Path(__file__).parent.parent
 SOUNDS_DIR    = BASE_DIR / "sounds"
 AMBIENT_DIR   = SOUNDS_DIR / "ambient"
 OST_DIR       = SOUNDS_DIR / "ost"
+FX_DIR        = SOUNDS_DIR / "fx"
+SOUNDS_CACHE_DIR = SOUNDS_DIR / "cache"
 OUTPUT_DIR    = BASE_DIR / "output"
 VOICE_DIR     = OUTPUT_DIR / "voice"
 SCENES_DIR    = OUTPUT_DIR / "scenes"
@@ -24,7 +26,7 @@ MODELS_DIR    = BASE_DIR / "models"
 CONFIG_FILE   = BASE_DIR / "config.json"
 YT_CACHE_FILE = BASE_DIR / "yt_cache.json"
 
-for d in [AMBIENT_DIR, OST_DIR, VOICE_DIR, SCENES_DIR, MODELS_DIR]:
+for d in [AMBIENT_DIR, OST_DIR, FX_DIR, SOUNDS_CACHE_DIR, VOICE_DIR, SCENES_DIR, MODELS_DIR]:
     d.mkdir(parents=True, exist_ok=True)
 
 
@@ -55,11 +57,22 @@ class AppConfig:
     yt_audio_mode:  str = "stream"
     yt_max_results: int = 5
     mpv_path:       str = "mpv"
+    # Navegador del que yt-dlp reutiliza cookies de sesión (chrome/edge/firefox/...)
+    # para esquivar el bloqueo anti-bot de YouTube. "" = sin cookies.
+    # Chrome/Edge modernos en Windows bloquean la desencriptación en vivo vía DPAPI
+    # (Application-Bound Encryption) — en ese caso usar yt_cookies_file en su lugar.
+    yt_cookies_from_browser: str = ""
+    # Ruta a un cookies.txt exportado manualmente (formato Netscape, vía extensión
+    # de navegador). Tiene prioridad sobre yt_cookies_from_browser si está seteado.
+    yt_cookies_file: str = ""
 
     # ── Motor TTS local ──────────────────────────────────────────────────────
     tts_engine:     str = Engine.AUTO.value   # auto | indextts2 | qwen3 | dia | azure
     indextts2_repo: str = str(MODELS_DIR / "IndexTTS2")
     qwen3_repo:     str = str(MODELS_DIR / "Qwen3-TTS")
+    # DIA (nari-labs) no tiene soporte nativo de español (solo inglés, con
+    # workaround no fiable de romanización). Se mantiene solo para selección
+    # manual (tts_engine=dia); nunca se elige en modo auto.
     dia_repo:       str = str(MODELS_DIR / "DIA")
 
     # Referencia de voz (clonación Qwen3 / IndexTTS2)
@@ -67,10 +80,9 @@ class AppConfig:
     qwen3_ref_text:  str = ""
     qwen3_seed:      int = 42
 
-    # DIA es de pago (créditos por carácter). En modo auto solo se usa
-    # para fragmentos por debajo de este umbral, evitando costos accidentales.
-    # 0 = nunca usar DIA en auto.
-    dia_max_chars:   int = 500
+    # ── Análisis de escenas (Claude) ─────────────────────────────────────────
+    claude_model:          str = "claude-sonnet-5"
+    analysis_chunk_chars:  int = 6000   # tamaño de fragmento enviado a Claude
 
     # ── Hardware ─────────────────────────────────────────────────────────────
     tts_device:  str = "cuda"   # cuda | cpu

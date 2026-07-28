@@ -6,7 +6,10 @@ Soporta búsqueda por query y extracción de URL directa.
 import subprocess
 import json
 import re
+from pathlib import Path
 from dataclasses import dataclass
+
+from .logging_util import log
 
 
 @dataclass
@@ -33,9 +36,25 @@ class YouTubeSearcher:
 
     YT_SEARCH_URL = "ytsearch{n}:{query}"
 
-    def __init__(self, audio_format: str = "bestaudio/best"):
+    def __init__(self, audio_format: str = "bestaudio/best",
+                 cookies_from_browser: str = "", cookies_file: str = ""):
         self.audio_format = audio_format
+        self.cookies_from_browser = cookies_from_browser
+        self.cookies_file = cookies_file
         self._ytdlp_ok: bool | None = None
+
+    def _cookie_args(self) -> list[str]:
+        """
+        Esquiva el bloqueo anti-bot de YouTube reutilizando cookies de sesión.
+        cookies_file (cookies.txt exportado manualmente) tiene prioridad porque
+        Chrome/Edge modernos en Windows bloquean --cookies-from-browser vía
+        Application-Bound Encryption (DPAPI falla).
+        """
+        if self.cookies_file:
+            return ["--cookies", self.cookies_file]
+        if self.cookies_from_browser:
+            return ["--cookies-from-browser", self.cookies_from_browser]
+        return []
 
     # ── Verificación ──────────────────────────────────────────────────────────
 
@@ -70,6 +89,7 @@ class YouTubeSearcher:
             "--no-playlist",
             "--flat-playlist",
             "--skip-download",
+            *self._cookie_args(),
             search_url,
         ]
 
@@ -117,6 +137,7 @@ class YouTubeSearcher:
             "-f", fmt,
             "--get-url",
             "--no-playlist",
+            *self._cookie_args(),
             yt_url,
         ]
 
@@ -140,6 +161,7 @@ class YouTubeSearcher:
             "--dump-json",
             "--no-playlist",
             "-f", self.audio_format,
+            *self._cookie_args(),
             yt_url,
         ]
 
@@ -149,6 +171,8 @@ class YouTubeSearcher:
                 timeout=20, encoding="utf-8", errors="replace"
             )
             if not proc.stdout.strip():
+                if proc.stderr.strip():
+                    log.error("yt-dlp no devolvió datos para %s: %s", yt_url, proc.stderr.strip())
                 return None
             data = json.loads(proc.stdout.strip().splitlines()[0])
             # Extraer stream url del JSON
@@ -171,3 +195,49 @@ class YouTubeSearcher:
             )
         except Exception:
             return None
+
+    def download_audio(self, yt_url: str, output_path: Path) -> Path | None:
+        """
+        Descarga el audio de una URL de YouTube a un archivo local en /sounds
+        usando yt-dlp (youtube-dl).
+        """
+        if not self.is_available():
+            log.error("yt-dlp no está disponible para descargar audio")
+            return None
+
+        output_path = Path(output_path)
+        if output_path.exists() and output_path.stat().st_size > 0:
+            return output_path
+
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        stem_path = output_path.with_suffix("")
+
+        cmd = [
+            "yt-dlp",
+            "-x",
+            "--audio-format", "mp3",
+            "--audio-quality", "0",
+            "-o", f"{stem_path}.%(ext)s",
+            "--no-playlist",
+            *self._cookie_args(),
+            yt_url,
+        ]
+
+        try:
+            log.info("Descargando audio de YouTube (%s) -> %s", yt_url, output_path)
+            proc = subprocess.run(
+                cmd, capture_output=True, text=True,
+                timeout=180, encoding="utf-8", errors="replace"
+            )
+            final_mp3 = output_path.with_suffix(".mp3")
+            if final_mp3.exists() and final_mp3.stat().st_size > 0:
+                return final_mp3
+
+            for f in output_path.parent.glob(f"{output_path.stem}.*"):
+                if f.is_file() and f.stat().st_size > 0:
+                    return f
+            log.error("yt-dlp no generó archivo para %s: %s", yt_url, proc.stderr)
+        except Exception as e:
+            log.error("Error al descargar audio de YouTube con yt-dlp: %s", e)
+        return None
+

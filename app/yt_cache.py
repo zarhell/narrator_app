@@ -71,11 +71,15 @@ class YTCache:
         return entry
 
     def set_scene_audio(self, scene_id: int, channel: str, url: str,
-                        title: str, stream_url: str | None = None):
-        self._data["scene_audio"][self._key(scene_id, channel)] = {
+                        title: str, stream_url: str | None = None,
+                        local_path: str | None = None):
+        key = self._key(scene_id, channel)
+        existing = self._data["scene_audio"].get(key, {})
+        self._data["scene_audio"][key] = {
             "url":        url,
             "title":      title,
             "stream_url": stream_url,
+            "local_path": local_path or existing.get("local_path"),
             "saved_at":   time.time(),
         }
         self.save()

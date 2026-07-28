@@ -31,6 +31,8 @@ from .ai_query      import OllamaQueryGenerator
 from .yt_cache      import YTCache
 from .logging_util  import set_ui_sink
 from .enums         import Channel, Engine
+from .scene_analyzer import SceneAnalyzer
+from .sound_list_parser import SoundListParser, sync_sounds_from_manifest
 
 
 console = Console()
@@ -63,7 +65,9 @@ class NarratorApp:
         self.mpv      = MpvPlayer(self.cfg)         # mpv (streams YouTube)
         self.registry = EngineRegistry(self.cfg)
         self.synth    = Synthesizer(self.cfg, self.registry)
-        self.yt       = YouTubeSearcher()
+        self.analyzer = SceneAnalyzer(self.cfg)
+        self.yt       = YouTubeSearcher(cookies_from_browser=self.cfg.yt_cookies_from_browser,
+                                         cookies_file=self.cfg.yt_cookies_file)
         self.ai       = OllamaQueryGenerator(
                             model=self.cfg.get("ollama_model", "llama3"),
                             host=self.cfg.get("ollama_host",  "http://localhost:11434"),
@@ -98,6 +102,7 @@ class NarratorApp:
             elif choice == "4": self._menu_synthesize()
             elif choice == "5": self._menu_volumes()
             elif choice == "6": self._menu_about()
+            elif choice == "7": self._menu_analyze_text()
             elif choice == "0": self._quit(); break
 
     # ── Checks de herramientas ────────────────────────────────────────────────
@@ -165,13 +170,14 @@ class NarratorApp:
             ("4", "🎙  Sintetizar voz"),
             ("5", "🔊  Volúmenes"),
             ("6", "ℹ  Acerca de"),
+            ("7", "🤖  Analizar texto (Claude) — genera scene_map.json"),
             ("0", "✗  Salir"),
         ]
         for k, v in rows:
             table.add_row(f"[{k}]", v)
 
         console.print(Panel(table, title="[bold gold1]MENÚ PRINCIPAL[/bold gold1]", border_style="gold1"))
-        return Prompt.ask("[cyan]Opción[/cyan]", choices=["0","1","2","3","4","5","6"], default="1")
+        return Prompt.ask("[cyan]Opción[/cyan]", choices=["0","1","2","3","4","5","6","7"], default="1")
 
     # ─────────────────────────────────────────────────────────────────────────
     # MENÚ YOUTUBE MANAGER
@@ -196,10 +202,14 @@ class NarratorApp:
             console.print("  [3] Ver asignaciones guardadas")
             console.print("  [4] Búsqueda manual libre")
             console.print("  [5] Probar reproducción de una URL")
+            console.print("  [6] Asignar URL directa a una escena")
+            console.print("  [7] Descargar audios asignados a carpeta local /sounds (yt-dlp)")
+            console.print(f"  [8] Cambiar modo de audio (Actual: [bold]{self.cfg.get('yt_audio_mode', 'stream')}[/bold])")
+            console.print("  [9] Sincronizar sonidos desde listado_sonidos_requeridos.md")
             console.print("  [0] Volver")
             console.print()
 
-            choice = Prompt.ask("[cyan]Opción[/cyan]", choices=["0","1","2","3","4","5"])
+            choice = Prompt.ask("[cyan]Opción[/cyan]", choices=["0","1","2","3","4","5","6","7","8","9"])
 
             if   choice == "0": return
             elif choice == "1": self._yt_search_for_scene()
@@ -207,6 +217,10 @@ class NarratorApp:
             elif choice == "3": self._yt_show_assignments()
             elif choice == "4": self._yt_free_search()
             elif choice == "5": self._yt_test_url()
+            elif choice == "6": self._yt_assign_direct_url()
+            elif choice == "7": self._yt_download_all_assigned()
+            elif choice == "8": self._yt_toggle_audio_mode()
+            elif choice == "9": self._yt_sync_sound_manifest()
 
     # ── Buscar audio para una escena ─────────────────────────────────────────
 
@@ -514,6 +528,159 @@ class NarratorApp:
             except (ValueError, IndexError):
                 pass
 
+    # ── Asignar una URL exacta a una escena (curación manual) ────────────────
+
+    def _yt_assign_direct_url(self):
+        total = len(self.loader.scenes)
+        sid = int(Prompt.ask(f"[cyan]Número de escena (1-{total})[/cyan]"))
+        scene = self.loader.get_scene(sid)
+        if not scene:
+            console.print("[red]Escena no encontrada.[/red]")
+            time.sleep(1.2)
+            return
+
+        channel = Prompt.ask("¿Ambiente u OST?", choices=["ambient", "ost"], default="ambient")
+        current = self.cache.get_scene_audio(sid, channel)
+        if current:
+            console.print(f"  [dim]Actual: {current.get('title','?')}[/dim]")
+
+        url = Prompt.ask("[cyan]URL de YouTube[/cyan]")
+        if "youtube.com" not in url and "youtu.be" not in url:
+            console.print("[red]URL no válida.[/red]")
+            time.sleep(1.2)
+            return
+
+        with console.status("[cyan]Extrayendo metadatos...[/cyan]"):
+            result = self.yt.get_full_result(url)
+
+        if not result:
+            console.print("[red]No se pudo extraer la URL (yt-dlp).[/red]")
+            time.sleep(1.5)
+            return
+
+        console.print(f"\n[bold]{result.title}[/bold]")
+        console.print(f"Canal: {result.channel} | Duración: {result.duration_str}")
+
+        if not Confirm.ask(f"  ¿Asignar a escena {sid} ({scene.title[:40]}) como {channel}?", default=True):
+            return
+
+        self.cache.set_scene_audio(sid, channel, url=result.url,
+                                    title=result.title, stream_url=result.stream_url)
+        console.print(f"[green]✓ Asignado a escena {sid} ({channel}).[/green]")
+        time.sleep(1.2)
+
+    # ── Descarga de audios a local /sounds ───────────────────────────────────
+
+    def _yt_download_all_assigned(self):
+        """Descarga todos los audios asignados en la caché de YouTube a la carpeta /sounds con yt-dlp."""
+        scene_audio = self.cache._data.get("scene_audio", {})
+        if not scene_audio:
+            console.print("[yellow]No hay audios asignados en la caché de YouTube.[/yellow]")
+            time.sleep(1.5)
+            return
+
+        console.print(f"\n[bold]Descargando audios asignados a local (/sounds) con yt-dlp...[/bold]")
+
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            TextColumn("{task.completed}/{task.total}"),
+            console=console,
+        ) as progress:
+            task = progress.add_task("Descargando...", total=len(scene_audio))
+
+            for key, entry in list(scene_audio.items()):
+                title = entry.get("title", "Desconocido")
+                url = entry.get("url")
+                progress.update(task, description=f"[cyan]{title[:35]}[/cyan]")
+
+                if url:
+                    parts = key.split("_")
+                    if len(parts) >= 3 and parts[0] == "scene":
+                        try:
+                            sid = int(parts[1])
+                            ch = parts[2]
+                            target_dir = AMBIENT_DIR if ch == "ambient" else OST_DIR
+                            target_file = target_dir / f"scene_{sid:03d}_{ch}.mp3"
+                            dl = self.yt.download_audio(url, target_file)
+                            if dl:
+                                try:
+                                    rel_p = str(dl.relative_to(BASE_DIR))
+                                except ValueError:
+                                    rel_p = str(dl)
+                                self.cache.set_scene_audio(
+                                    sid, ch, url=url, title=title,
+                                    stream_url=entry.get("stream_url"), local_path=rel_p
+                                )
+                        except ValueError:
+                            pass
+                progress.advance(task)
+
+        console.print("\n[green]✓ Todos los audios disponibles se han guardado en /sounds[/green]")
+        time.sleep(2)
+
+    def _yt_sync_sound_manifest(self):
+        """
+        Parsea context/listado_sonidos_requeridos.md (ambiente/OST/FX por
+        escena, curados a mano por el usuario), asigna las URLs en la caché
+        de YouTube y descarga a /sounds/ambient, /sounds/ost y /sounds/fx
+        lo que falte, usando sound_list_parser.sync_sounds_from_manifest().
+        """
+        manifest_path = BASE_DIR / "context" / "listado_sonidos_requeridos.md"
+        if not manifest_path.exists():
+            console.print(f"[red]No se encontró {manifest_path}[/red]")
+            time.sleep(1.5)
+            return
+
+        items = SoundListParser(manifest_path).parse()
+        if not items:
+            console.print("[yellow]El manifiesto no tiene URLs asignadas todavía "
+                          "(siguen como placeholder [ ]).[/yellow]")
+            time.sleep(1.5)
+            return
+
+        by_channel: dict[str, int] = {}
+        for it in items:
+            by_channel[it.channel] = by_channel.get(it.channel, 0) + 1
+        console.print(f"[dim]{len(items)} ítems en el manifiesto — "
+                      f"{by_channel.get('ambient', 0)} ambiente, "
+                      f"{by_channel.get('ost', 0)} OST, "
+                      f"{by_channel.get('fx', 0)} FX.[/dim]")
+
+        if not (self.cfg.get("yt_cookies_file") or self.cfg.get("yt_cookies_from_browser")):
+            console.print("[yellow]⚠ Sin yt_cookies_file/yt_cookies_from_browser configurado — "
+                          "yt-dlp puede fallar por bloqueo anti-bot de YouTube al descargar.[/yellow]")
+
+        if not Confirm.ask("  ¿Sincronizar caché y descargar lo que falte?", default=True):
+            return
+
+        with console.status("[cyan]Sincronizando sonidos...[/cyan]") as status:
+            def on_progress(name: str, url: str):
+                status.update(f"[cyan]Descargando {name}...[/cyan]")
+
+            result = sync_sounds_from_manifest(
+                self.yt, self.cache, manifest_path, progress_callback=on_progress
+            )
+
+        console.print(
+            f"[green]✓[/green] {result['total_items']} ítems procesados | "
+            f"{result['updated_cache']} asignados en caché | "
+            f"{result['downloaded']} descargados a /sounds"
+        )
+        if result["downloaded"] < result["total_items"]:
+            console.print("[dim]Revisá narrator.log si esperabas más descargas exitosas.[/dim]")
+        time.sleep(2)
+
+    def _yt_toggle_audio_mode(self):
+        """Alterna el modo de audio de YouTube entre 'stream' y 'local'."""
+        curr = self.cfg.get("yt_audio_mode", "stream")
+        new_mode = "local" if curr == "stream" else "stream"
+        self.cfg["yt_audio_mode"] = new_mode
+        save_config(self.cfg)
+        console.print(f"[green]✓ Modo de audio YouTube actualizado a:[/green] [bold]{new_mode}[/bold]")
+        time.sleep(1.5)
+
     # ── Probar URL directa ────────────────────────────────────────────────────
 
     def _yt_test_url(self):
@@ -791,6 +958,70 @@ class NarratorApp:
                                       current=self.cache.get_scene_audio(scene_id, "ost"))
 
     # ─────────────────────────────────────────────────────────────────────────
+    # ANÁLISIS DE TEXTO (Claude) — reemplaza la fase 1 del notebook de Colab
+    # ─────────────────────────────────────────────────────────────────────────
+
+    def _menu_analyze_text(self):
+        self._print_header()
+        claude_mode = self.analyzer.is_available()
+        mode_label  = ("[green]Claude[/green] (con API, metadatos enriquecidos)"
+                       if claude_mode else
+                       "[yellow]heurístico[/yellow] (sin API, divide por encabezados ## / ###)")
+        console.print(Panel(
+            f"[bold]Analizar texto[/bold] — modo: {mode_label}\n"
+            "[dim]Genera scene_map.json a partir de una transcripción (.txt/.md)[/dim]",
+            border_style="cyan"
+        ))
+        if not claude_mode:
+            console.print("[dim]Sin Anthropic API Key configurada → atmósfera/SSML/sonidos "
+                          "sugeridos quedarán vacíos (asignalos luego a mano o vía YouTube Manager).[/dim]")
+
+        default_path = self.cfg.get("text_file_path", "")
+        text_path = Prompt.ask("  Ruta al archivo de texto", default=default_path)
+        if not text_path or not Path(text_path).exists():
+            console.print("[red]Archivo no encontrado.[/red]")
+            time.sleep(1.5)
+            return
+
+        out_path = Path(self.cfg.get("scene_map_path", ""))
+        if out_path.exists():
+            if not Confirm.ask(f"  {out_path.name} ya existe. ¿Sobrescribir?", default=False):
+                return
+
+        self.cfg["text_file_path"] = text_path
+        save_config(self.cfg)
+
+        chars = len(Path(text_path).read_text(encoding="utf-8", errors="replace"))
+        chunk_chars = self.cfg.get("analysis_chunk_chars", 6000)
+        est_scenes = max(1, chars // chunk_chars)
+        console.print(f"\n  [dim]{chars:,} caracteres ≈ {est_scenes} escenas a analizar[/dim]")
+        confirm_msg = "  ¿Continuar? (llama a la API de Claude)" if claude_mode else "  ¿Continuar?"
+        if not Confirm.ask(confirm_msg, default=True):
+            return
+
+        with Progress(SpinnerColumn(), TextColumn("[progress.description]{task.description}"),
+                      BarColumn(), TextColumn("{task.completed}/{task.total}"),
+                      TimeElapsedColumn(), console=console) as progress:
+            task = progress.add_task("Analizando...", total=est_scenes)
+
+            def on_progress(scene_id: int, total: int, title: str):
+                if progress.tasks[task].total != total:
+                    progress.update(task, total=total)
+                progress.update(task, completed=scene_id,
+                                 description=f"[cyan]{title[:32] or f'Escena {scene_id}'}[/cyan]")
+
+            try:
+                count = self.analyzer.analyze(text_path, on_progress=on_progress)
+            except Exception as e:
+                console.print(f"\n[red]Error: {e}[/red]")
+                time.sleep(2)
+                return
+
+        console.print(f"\n[green]✓ scene_map.json generado con {count} escenas.[/green]")
+        self._try_load_scene_map()
+        time.sleep(1.5)
+
+    # ─────────────────────────────────────────────────────────────────────────
     # OTROS MENÚS
     # ─────────────────────────────────────────────────────────────────────────
 
@@ -811,7 +1042,7 @@ class NarratorApp:
             engines = [
                 ("IndexTTS2", tts["indextts2"], "Emoción por sliders"),
                 ("Qwen3 TTS", tts["qwen3"],     "Clonación de voz, narración"),
-                ("DIA",       tts["dia"],        "Diálogos y no verbales"),
+                ("DIA",       tts["dia"],        "Diálogos EN — no recomendado en ES"),
                 ("Azure TTS", tts["azure"],      "Fallback en la nube"),
             ]
             for name, ok, desc in engines:
@@ -889,34 +1120,41 @@ class NarratorApp:
 
         install_info = [
             ("IndexTTS2",
-             "Control de emoción por sliders | VRAM: 4GB+",
+             "Emoción por vector de 8 floats, validado en español | VRAM: 4GB+",
              [
-                f"git clone https://github.com/index-labs/IndexTTS2 {models_dir}/IndexTTS2",
-                f"cd {models_dir}/IndexTTS2 && pip install -r requirements.txt",
+                f"git clone https://github.com/index-tts/index-tts {models_dir}/IndexTTS2",
+                f"cd {models_dir}/IndexTTS2 && git lfs pull",
+                "pip install -U uv",
+                f"cd {models_dir}/IndexTTS2 && uv sync --all-extras",
+                "[dim]Solo soporta instalación con uv (no pip/conda) según su propia documentación.[/dim]",
              ]),
-            ("Qwen3 TTS 1.7B",
-             "Clonación de voz estable | VRAM: 10GB+",
+            ("Qwen3-TTS (Base, clonación de voz)",
+             "Narración larga con ref_audio+ref_text, soporta español | VRAM: 10GB+",
              [
-                "pip install transformers torch torchaudio",
-                f"git lfs install",
-                f"git clone https://huggingface.co/Qwen/Qwen3-TTS-1.7B {models_dir}/Qwen3-TTS",
+                "pip install -U qwen-tts",
+                "[dim]El proyecto recomienda Python 3.12; verifica compatibilidad con el venv 3.11 de esta app.[/dim]",
+                "[dim]Descarga el modelo automáticamente (Qwen/Qwen3-TTS-12Hz-1.7B-Base) si qwen3_repo está vacío.[/dim]",
              ]),
-            ("DIA 1.6B",
-             "Diálogos realistas + no verbales | VRAM: 10GB+",
+            ("DIA 1.6B — no recomendado para español",
+             "Diálogos EN + no verbales | VRAM: 10GB+ | solo selección manual",
              [
                 f"git clone https://github.com/nari-labs/dia {models_dir}/DIA",
                 f"cd {models_dir}/DIA && pip install -e .",
+                "[dim]Solo soporta inglés nativamente; usa IndexTTS2 o Qwen3-TTS para español.[/dim]",
              ]),
         ]
 
         for name, desc, cmds in install_info:
             console.print(f"\n[bold cyan]{name}[/bold cyan] — [dim]{desc}[/dim]")
             for cmd in cmds:
-                console.print(f"  [dim]$[/dim] [white]{cmd}[/white]")
+                if cmd.startswith("[dim]"):
+                    console.print(f"  {cmd}")
+                else:
+                    console.print(f"  [dim]$[/dim] [white]{cmd}[/white]")
 
         console.print()
         console.print("[dim]Después de instalar, configura las rutas en Configuración → TTS Local[/dim]")
-        console.print("[dim]Requiere Python 3.11 (evitar 3.12+ por compatibilidad)[/dim]")
+        console.print("[dim]Requiere Python 3.11 (evitar 3.12+ por compatibilidad general de la app)[/dim]")
         Prompt.ask("\n[dim]Enter para volver[/dim]", default="")
 
     def _menu_settings(self):
@@ -941,11 +1179,14 @@ class NarratorApp:
                 ("8",  "Dispositivo (cuda/cpu)",    self.cfg.get("tts_device","cuda")),
                 ("9",  "Ruta IndexTTS2",            self.cfg.get("indextts2_repo","")),
                 ("A",  "Ruta Qwen3 TTS",            self.cfg.get("qwen3_repo","")),
-                ("B",  "Ruta DIA",                  self.cfg.get("dia_repo","")),
+                ("B",  "Ruta DIA (no recomendado ES)", self.cfg.get("dia_repo","")),
                 ("C",  "Audio referencia Qwen3",    self.cfg.get("qwen3_ref_audio","") or "[dim]no configurado[/dim]"),
                 ("D",  "Transcripción referencia",  (self.cfg.get("qwen3_ref_text","") or "")[:40] or "[dim]no configurado[/dim]"),
                 ("E",  "Semilla Qwen3",             str(self.cfg.get("qwen3_seed",42))),
-                ("F",  "DIA máx. caracteres (auto)", str(self.cfg.get("dia_max_chars",500)) + "  [dim](0=nunca, evita costos)[/dim]"),
+                ("─",  "── Análisis (Claude) ──",  ""),
+                ("F",  "Modelo Claude",             self.cfg.get("claude_model","claude-sonnet-5")),
+                ("G",  "Caracteres por fragmento",  str(self.cfg.get("analysis_chunk_chars",6000))),
+                ("H",  "Ruta texto a analizar",     self.cfg.get("text_file_path","") or "[dim]no configurado[/dim]"),
                 ("0",  "Volver",                    ""),
             ]
             for k, label, val in rows:
@@ -956,7 +1197,7 @@ class NarratorApp:
             choice = Prompt.ask("[cyan]Opción[/cyan]", default="0")
             if choice.upper() not in [v.upper() for v in valid]:
                 continue
-            choice = choice.upper() if choice.upper() in ("A","B","C","D","E","F") else choice
+            choice = choice.upper() if choice.upper() in ("A","B","C","D","E","F","G","H") else choice
 
             if choice == "0":
                 save_config(self.cfg)
@@ -982,7 +1223,9 @@ class NarratorApp:
                 "C": "qwen3_ref_audio",
                 "D": "qwen3_ref_text",
                 "E": "qwen3_seed",
-                "F": "dia_max_chars",
+                "F": "claude_model",
+                "G": "analysis_chunk_chars",
+                "H": "text_file_path",
             }
             if choice == "3":
                 r = Prompt.ask("  Azure Region", default=self.cfg.get("azure_region","eastus"))
@@ -1003,7 +1246,7 @@ class NarratorApp:
                 key = field_map[choice]
                 val = Prompt.ask(f"  {key}", default=str(self.cfg.get(key,"")))
                 # Campos enteros: coerción para respetar el tipado de AppConfig
-                if key in ("dia_max_chars", "qwen3_seed", "yt_max_results", "tts_gpu_id", "synth_workers"):
+                if key in ("analysis_chunk_chars", "qwen3_seed", "yt_max_results", "tts_gpu_id", "synth_workers"):
                     try:
                         val = int(val)
                     except ValueError:

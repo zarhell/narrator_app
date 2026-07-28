@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Optional
 
 from .config       import AppConfig
-from .emotion_map  import EmotionMapper, IndexTTS2Params, Qwen3Params, DIAParams
+from .emotion_map  import EmotionMapper
 from .enums        import Engine
 from .logging_util import log, notify
 from .scene_loader import Scene
@@ -89,12 +89,14 @@ class _BaseEngine:
 # ── IndexTTS2 ─────────────────────────────────────────────────────────────────
 
 class IndexTTS2Engine(_BaseEngine):
-    """Control de emoción por sliders. Repo: index-labs/IndexTTS2."""
+    """Emoción por vector de 8 floats. Repo: https://github.com/index-tts/index-tts."""
     name = Engine.INDEXTTS2.value
 
+    def _checkpoints_dir(self) -> Path:
+        return Path(self.cfg.indextts2_repo) / "checkpoints"
+
     def is_available(self) -> bool:
-        repo = Path(self.cfg.indextts2_repo)
-        return any((repo / p).exists() for p in ("indextts", "index_tts", "model.py"))
+        return (self._checkpoints_dir() / "config.yaml").exists()
 
     def _load(self) -> None:
         if self._loaded:
@@ -104,15 +106,14 @@ class IndexTTS2Engine(_BaseEngine):
         if str(repo) not in sys.path:
             sys.path.insert(0, str(repo))
 
-        for class_name in ("IndexTTS", "IndexTTS2", "TTSModel"):
-            try:
-                mod = __import__("indextts.infer", fromlist=[class_name])
-                self._model = getattr(mod, class_name)(device=self.device)
-                self._loaded = True
-                return
-            except (ImportError, AttributeError):
-                continue
-        raise RuntimeError("No se encontró la clase principal de IndexTTS2")
+        from indextts.infer_v2 import IndexTTS2
+        checkpoints  = self._checkpoints_dir()
+        self._model  = IndexTTS2(
+            cfg_path=str(checkpoints / "config.yaml"),
+            model_dir=str(checkpoints),
+            use_fp16="cuda" in self.device,
+        )
+        self._loaded = True
 
     def synthesize(self, scene: Scene, output_path: Path) -> SynthesisResult:
         ref_audio = self.cfg.qwen3_ref_audio  # comparte referencia de voz
@@ -124,7 +125,13 @@ class IndexTTS2Engine(_BaseEngine):
             params = self.mapper.get_indextts2(scene, scene.emotion_intensity)
             text   = _build_text(scene)
             tmp    = Path(tempfile.mktemp(suffix=".wav"))
-            self._infer(text, params, ref_audio, tmp)
+            self._model.infer(
+                spk_audio_prompt=ref_audio,
+                text=text,
+                output_path=str(tmp),
+                emo_vector=params.to_emo_vector(),
+                emo_alpha=min(1.0, max(0.0, scene.emotion_intensity)),
+            )
             _to_mp3(tmp, output_path)
             tmp.unlink(missing_ok=True)
             return SynthesisResult.success(output_path, self.name)
@@ -132,36 +139,20 @@ class IndexTTS2Engine(_BaseEngine):
             log.exception("IndexTTS2 falló en escena %s", scene.scene_id)
             return SynthesisResult.failure(str(exc), self.name)
 
-    def _infer(self, text, params: IndexTTS2Params, ref_audio: str, out: Path):
-        try:
-            self._model.synthesize(
-                text=text, ref_audio=ref_audio, output=str(out),
-                emotion_happy=params.happy, emotion_sad=params.sad,
-                emotion_angry=params.angry, emotion_fearful=params.fearful,
-                emotion_disgust=params.disgust,
-                speed=params.speed, pitch=params.pitch,
-            )
-        except TypeError:
-            self._model.infer(text=text, prompt_audio=ref_audio, output_path=str(out))
-
 
 # ── Qwen3 TTS ─────────────────────────────────────────────────────────────────
 
 class Qwen3Engine(_BaseEngine):
-    """Clonación estable, narración larga. HF: Qwen/Qwen3-TTS-1.7B."""
+    """Clonación estable, narración larga. HF: Qwen/Qwen3-TTS-12Hz-1.7B-Base."""
     name = Engine.QWEN3.value
-    HF_MODEL_ID = "Qwen/Qwen3-TTS-1.7B"
-
-    def __init__(self, cfg: AppConfig, mapper: EmotionMapper):
-        super().__init__(cfg, mapper)
-        self._processor = None
+    HF_MODEL_ID = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
 
     def is_available(self) -> bool:
         repo = Path(self.cfg.qwen3_repo)
         if repo.exists() and any(repo.iterdir()):
             return True
         try:
-            import transformers  # noqa: F401
+            import qwen_tts  # noqa: F401
             return True
         except ImportError:
             return False
@@ -169,19 +160,17 @@ class Qwen3Engine(_BaseEngine):
     def _load(self) -> None:
         if self._loaded:
             return
-        notify("info", "Cargando Qwen3 TTS (puede tardar la primera vez)...")
-        from transformers import AutoProcessor, AutoModel
+        notify("info", "Cargando Qwen3-TTS (puede tardar la primera vez)...")
         import torch
+        from qwen_tts import Qwen3TTSModel
 
         repo = Path(self.cfg.qwen3_repo)
         model_id = str(repo) if (repo / "config.json").exists() else self.HF_MODEL_ID
-        dtype = torch.float16 if "cuda" in self.device else torch.float32
+        dtype = torch.bfloat16 if "cuda" in self.device else torch.float32
 
-        self._processor = AutoProcessor.from_pretrained(model_id, trust_remote_code=True)
-        self._model = AutoModel.from_pretrained(
-            model_id, trust_remote_code=True, torch_dtype=dtype
-        ).to(self.device)
-        self._model.eval()
+        self._model = Qwen3TTSModel.from_pretrained(
+            model_id, device_map=self.device, dtype=dtype,
+        )
         self._loaded = True
 
     def synthesize(self, scene: Scene, output_path: Path) -> SynthesisResult:
@@ -192,28 +181,29 @@ class Qwen3Engine(_BaseEngine):
             params = self.mapper.get_qwen3(scene, self.cfg.qwen3_seed)
             torch.manual_seed(params.seed)
 
-            prompt = (f"<|voice_prompt|>{params.voice_prompt}<|/voice_prompt|>"
-                      if params.voice_prompt else "")
-            chunks = self._chunk(prompt + _build_text(scene), 450)
+            # generate_voice_clone (modelo Base) no acepta instrucciones de
+            # texto como el modelo CustomVoice, así que params.voice_prompt
+            # no aplica aquí: la emoción ya viene dada por el ref_audio.
+            chunks = self._chunk(_build_text(scene), 450)
 
-            audio_parts = []
+            audio_parts: list = []
+            sr = 24000
             for chunk in chunks:
-                inputs = self._processor(
+                wav, sr = self._model.generate_voice_clone(
                     text=chunk,
+                    language="Spanish",
                     ref_audio=self.cfg.qwen3_ref_audio or None,
                     ref_text=self.cfg.qwen3_ref_text or None,
-                    return_tensors="pt",
-                ).to(self.device)
-                with torch.no_grad():
-                    audio_parts.append(self._model.generate(**inputs).cpu().squeeze())
+                )
+                audio_parts.append(torch.as_tensor(wav).squeeze())
 
-            silence  = torch.zeros(int(0.3 * 24000))
+            silence  = torch.zeros(int(0.3 * sr))
             combined = torch.cat(
                 [a for pair in zip(audio_parts, [silence] * len(audio_parts))
                  for a in pair][:-1]
             )
             tmp = Path(tempfile.mktemp(suffix=".wav"))
-            torchaudio.save(str(tmp), combined.unsqueeze(0), 24000)
+            torchaudio.save(str(tmp), combined.unsqueeze(0), sr)
             _to_mp3(tmp, output_path)
             tmp.unlink(missing_ok=True)
             return SynthesisResult.success(output_path, self.name)
@@ -238,15 +228,18 @@ class Qwen3Engine(_BaseEngine):
             chunks.append(current.strip())
         return chunks
 
-    def unload(self) -> None:
-        self._processor = None
-        super().unload()
-
 
 # ── DIA ───────────────────────────────────────────────────────────────────────
 
 class DIAEngine(_BaseEngine):
-    """Diálogos y no verbales. Repo: nari-labs/dia."""
+    """
+    Diálogos y no verbales. Repo: nari-labs/dia.
+
+    ⚠ Dia solo tiene soporte nativo de inglés (el workaround de audio de
+    referencia + transcripción romanizada no es fiable para narración larga
+    en español). Por eso está excluido de EngineRegistry.resolve() en modo
+    auto — solo se usa si el usuario fuerza tts_engine=dia manualmente.
+    """
     name = Engine.DIA.value
 
     def is_available(self) -> bool:
@@ -266,6 +259,7 @@ class DIAEngine(_BaseEngine):
         self._loaded = True
 
     def synthesize(self, scene: Scene, output_path: Path) -> SynthesisResult:
+        notify("warning", "DIA no tiene soporte nativo de español — considera IndexTTS2 o Qwen3-TTS")
         try:
             self._load()
             params = self.mapper.get_dia(scene)

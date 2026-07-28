@@ -9,12 +9,14 @@ pygame>=2.5.2
 azure-cognitiveservices-speech>=1.37.0
 
 # TTS local — instalación manual por motor:
-# IndexTTS2 → instalar desde su repo: pip install -r models/IndexTTS2/requirements.txt
-# Qwen3 TTS → pip install transformers torch torchaudio
-# DIA       → pip install -e models/DIA/
+# IndexTTS2 → NO se instala con pip. Solo soporta `uv` (ver Menú → Sintetizar
+#             voz → Instalar motores locales, o sección 10 de context/narrador-doc.md).
+#             git clone https://github.com/index-tts/index-tts + uv sync --all-extras
+# Qwen3-TTS → pip install -U qwen-tts   (el paquete recomienda Python 3.12;
+#             verificar compatibilidad con el venv 3.11 de esta app)
+# DIA       → pip install -e models/DIA/   (no recomendado: sin soporte de español)
 
-# Dependencias comunes para TTS local (instalar si usas cualquier motor local):
+# Dependencias comunes para TTS local (torch lo instala qwen-tts como dependencia;
+# torchaudio se usa directamente para exportar el WAV combinado por escena):
 # torch>=2.2.0           (con soporte CUDA para tu GPU)
 # torchaudio>=2.2.0
-# transformers>=4.41.0
-# accelerate>=0.30.0

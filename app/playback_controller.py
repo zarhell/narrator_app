@@ -13,7 +13,7 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Optional
 
-from .config        import AppConfig, VOICE_DIR, SCENES_DIR
+from .config        import AppConfig, BASE_DIR, AMBIENT_DIR, OST_DIR, VOICE_DIR, SCENES_DIR
 from .enums         import Channel
 from .logging_util  import log
 from .scene_loader  import Chapter, Scene
@@ -119,17 +119,43 @@ class PlaybackController:
                 plan.ost_stream, plan.ost_title = stream, entry.get("title", "")
 
     def _resolve_stream(self, entry: dict, scene_id: int, channel: str) -> Optional[str]:
-        """Devuelve la stream_url del cache o la re-extrae si caducó."""
-        if entry.get("stream_url"):
-            return entry["stream_url"]
+        """Devuelve la ruta del archivo local guardado en /sounds (si existe) o la stream_url."""
+        local_rel = entry.get("local_path")
+        if local_rel:
+            local_p = BASE_DIR / local_rel if not Path(local_rel).is_absolute() else Path(local_rel)
+            if local_p.exists() and local_p.stat().st_size > 0:
+                return str(local_p)
+
         yt_url = entry.get("url")
         if not yt_url:
             return None
+
+        # Si el modo de audio es local, descargar el archivo a /sounds usando yt-dlp
+        mode = self.cfg.get("yt_audio_mode", "stream")
+        if mode == "local":
+            target_dir = AMBIENT_DIR if channel == Channel.AMBIENT.value else OST_DIR
+            target_file = target_dir / f"scene_{scene_id:03d}_{channel}.mp3"
+            downloaded = self.yt.download_audio(yt_url, target_file)
+            if downloaded:
+                try:
+                    rel_path = str(downloaded.relative_to(BASE_DIR))
+                except ValueError:
+                    rel_path = str(downloaded)
+                self.cache.set_scene_audio(
+                    scene_id, channel, url=yt_url, title=entry.get("title", ""),
+                    stream_url=entry.get("stream_url"), local_path=rel_path
+                )
+                return str(downloaded)
+
+        if entry.get("stream_url"):
+            return entry["stream_url"]
+
         stream = self.yt.get_stream_url(yt_url)
         if stream:
-            self.cache.set_scene_audio(scene_id, channel,
-                                        url=yt_url, title=entry.get("title", ""),
-                                        stream_url=stream)
+            self.cache.set_scene_audio(
+                scene_id, channel, url=yt_url, title=entry.get("title", ""),
+                stream_url=stream, local_path=entry.get("local_path")
+            )
         return stream
 
     # ── Ejecución del plan ────────────────────────────────────────────────────
