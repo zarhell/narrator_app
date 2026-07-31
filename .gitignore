@@ -10,5 +10,6 @@ yt_cache.json
 sounds/
 output/
 models/
+context/
 scene_map.json
 cookies*.txt

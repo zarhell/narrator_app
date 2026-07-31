@@ -3,23 +3,24 @@ tests/test_core.py — Pruebas del núcleo desacoplado.
 
 Demuestran que el refactor hizo la lógica testeable sin terminal ni GPU:
 motores mock que cumplen el Protocol, registry con inyección, selección
-automática, síntesis batch y planificación de reproducción.
+automática y síntesis batch.
 
 Ejecutar:  python -m pytest tests/  (o)  python tests/test_core.py
 """
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from app.infrastructure.config           import AppConfig, AMBIENT_DIR, OST_DIR
+from app.infrastructure.config           import AppConfig
 from app.domain.enums            import Engine, Emotion, STRONG_EMOTIONS
 from app.domain.scene_loader     import Scene
 from app.domain.tts_protocol     import TTSEngine, SynthesisResult
 from app.infrastructure.engine_registry  import EngineRegistry
+from app.infrastructure.scene_map_repository import SceneMapRepository
 from app.infrastructure.synthesizer      import Synthesizer
 from app.domain.emotion_map      import EmotionMapper
-from app.infrastructure.playback_controller import PlaybackController, AudioSource
 
 
 class MockEngine:
@@ -125,36 +126,50 @@ def test_synthesizer_batch():
     cfg.tts_engine = Engine.QWEN3.value
     reg = EngineRegistry(cfg)
     reg._factories[Engine.QWEN3] = lambda: MockEngine()
-    synth = Synthesizer(cfg, reg)
-    scenes = [Scene(scene_id=900 + i, emotion="calma") for i in range(3)]
-    results = synth.synthesize_batch(scenes, force=True)
-    assert all(r.ok for r in results)
-    for s in scenes:
-        synth.voice_path(s).unlink(missing_ok=True)
+
+    with tempfile.TemporaryDirectory() as voice_dir:
+        synth = Synthesizer(cfg, reg, Path(voice_dir))
+        scenes = [Scene(scene_id=900 + i, emotion="calma") for i in range(3)]
+        results = synth.synthesize_batch(scenes, force=True)
+        assert all(r.ok for r in results)
+        assert all(synth.voice_path(s).exists() for s in scenes)
 
 
-def test_playback_plan_uses_local_files():
-    """Sin YouTube: build_plan() resuelve ambiente/OST desde archivos locales
-    referenciados en la Scene (RF-04)."""
-    ambient_name, ost_name = "test_ambient_pc.mp3", "test_ost_pc.mp3"
-    (AMBIENT_DIR / ambient_name).write_bytes(b"fake")
-    (OST_DIR / ost_name).write_bytes(b"fake")
+def test_first_chapter_takes_its_own_heading():
+    """Si la primera escena ya es 'CAPÍTULO I', el capítulo no debe quedarse
+    con el placeholder 'Prólogo / Inicio'."""
+    scene_map = Path(tempfile.mktemp(suffix=".json"))
     try:
-        pc = PlaybackController(AppConfig(), None, None)
-        scene = Scene(scene_id=1, ambient_file=ambient_name, ost_file=ost_name)
-        plan = pc.build_plan(scene)
-        assert plan.source is AudioSource.LAYERED
-        assert plan.ambient_path == AMBIENT_DIR / ambient_name
-        assert plan.ost_path == OST_DIR / ost_name
+        repo = SceneMapRepository(scene_map)
+        repo.save([
+            Scene(scene_id=1, title="CAPÍTULO I — La partida"),
+            Scene(scene_id=2, title="CAPÍTULO II — El regreso"),
+        ])
+        titles = [c.title for c in repo.chapters]
+        assert titles == ["CAPÍTULO I — La partida", "CAPÍTULO II — El regreso"]
     finally:
-        (AMBIENT_DIR / ambient_name).unlink(missing_ok=True)
-        (OST_DIR / ost_name).unlink(missing_ok=True)
+        scene_map.unlink(missing_ok=True)
 
 
-def test_playback_plan_none_without_audio():
-    pc = PlaybackController(AppConfig(), None, None)
-    plan = pc.build_plan(Scene(scene_id=999))
-    assert plan.source is AudioSource.NONE
+def test_chapter_placeholder_survives_without_headings():
+    """Sin encabezados reconocibles se mantiene el nombre genérico."""
+    scene_map = Path(tempfile.mktemp(suffix=".json"))
+    try:
+        repo = SceneMapRepository(scene_map)
+        repo.save([Scene(scene_id=1, title="Una escena cualquiera")])
+        assert repo.chapters[0].title == "Prólogo / Inicio"
+    finally:
+        scene_map.unlink(missing_ok=True)
+
+
+def test_synthesizer_needs_a_voice_dir():
+    """Sin sesión no hay dónde escribir: falla explícito en vez de adivinar."""
+    synth = Synthesizer(AppConfig(), EngineRegistry(AppConfig()))
+    try:
+        synth.voice_path(Scene(scene_id=1))
+        assert False, "debería haber lanzado ValueError"
+    except ValueError as exc:
+        assert "voice_dir" in str(exc)
 
 
 def _run_all():

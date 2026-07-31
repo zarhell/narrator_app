@@ -1,5 +1,5 @@
 """
-tts_protocol.py — Contrato formal para motores TTS (mejoras #1 ISP + DIP).
+tts_protocol.py — Contrato formal para motores TTS.
 
 Define el Protocol que todo motor debe cumplir. El Synthesizer depende
 de esta abstracción, no de las clases concretas, lo que permite:

@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Optional
 
 from ...domain.ports import ProgressCallback, SceneAnalyzer, SceneRepository
+from ...infrastructure.sessions import read_transcript
 
 
 class AnalyzeTranscriptUseCase:
@@ -14,7 +15,7 @@ class AnalyzeTranscriptUseCase:
 
     def execute(self, text_path: str | Path,
                 on_progress: Optional[ProgressCallback] = None) -> int:
-        text = Path(text_path).read_text(encoding="utf-8", errors="replace")
+        text = read_transcript(Path(text_path))
         scenes = self.analyzer.analyze(text, on_progress)
         self.repository.save(scenes)
         return len(scenes)

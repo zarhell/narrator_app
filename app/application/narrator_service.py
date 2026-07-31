@@ -1,106 +1,62 @@
 """
-narrator_service.py — Facade de aplicación (RNF-07, UC-INT-01).
+narrator_service.py — Facade de aplicación (RNF-07).
 
-Único objeto que la interfaz (ui.py) conoce: compone los 5 casos de uso y
-sus dependencias de infraestructura. No implementa lógica de negocio propia,
+Único objeto que la interfaz conoce: compone los casos de uso y sus
+dependencias de infraestructura. No implementa lógica de negocio propia,
 solo delega — evita el "large orchestrator" que desaconseja Clean Architecture.
 """
-from pathlib import Path
 from typing import Callable, Optional
 
-from ..infrastructure.audio_engine import AudioEngine
 from ..infrastructure.chapter_exporter import ChapterExporter
 from ..infrastructure.config import AppConfig
 from ..infrastructure.engine_registry import EngineRegistry
-from ..infrastructure.mpv_player import MpvPlayer
-from ..infrastructure.ollama_client import HttpOllamaClient
+from ..infrastructure.llm import build_text_generator
 from ..infrastructure.ollama_scene_analyzer import OllamaSceneAnalyzer
-from ..infrastructure.playback_controller import PlaybackController
-from ..domain.scene_loader import Chapter, Scene
 from ..infrastructure.scene_map_repository import SceneMapRepository
+from ..infrastructure.sessions import Session
 from ..infrastructure.synthesizer import Synthesizer
-from ..domain.tts_protocol import SynthesisResult
+from ..domain.scene_loader import Scene
 from .use_cases.analyze_transcript import AnalyzeTranscriptUseCase
-from .use_cases.assign_scene_audio import AssignSceneAudioUseCase
+from .use_cases.build_audiobook import AudiobookReport, BuildAudiobookUseCase
 from .use_cases.export_chapter import ExportChapterUseCase
-from .use_cases.play_chapter import PlayChapterUseCase
-from .use_cases.synthesize_chapter import SynthesizeChapterUseCase
 
 
 class NarratorService:
-    def __init__(
-        self,
-        repository: SceneMapRepository,
-        analyze: AnalyzeTranscriptUseCase,
-        assign_audio: AssignSceneAudioUseCase,
-        synthesize_chapter: SynthesizeChapterUseCase,
-        play_chapter: PlayChapterUseCase,
-        export_chapter: ExportChapterUseCase,
-        playback: PlaybackController,
-    ):
-        self.repository = repository
-        self.playback = playback
-        self._analyze = analyze
-        self._assign_audio = assign_audio
-        self._synthesize_chapter = synthesize_chapter
-        self._play_chapter = play_chapter
-        self._export_chapter = export_chapter
+    def __init__(self, build_audiobook: BuildAudiobookUseCase,
+                 synthesizer: Synthesizer):
+        self._build_audiobook = build_audiobook
+        self._synthesizer = synthesizer
 
     @classmethod
-    def build(cls, cfg: AppConfig) -> "NarratorService":
-        """Composition root: conecta infraestructura real (Ollama, motores TTS,
-        pygame/mpv, ffmpeg vía pydub) con los casos de uso."""
-        repository = SceneMapRepository(cfg.scene_map_path)
+    def build(cls, cfg: AppConfig, session: Session) -> "NarratorService":
+        """Composition root: conecta la infraestructura real (el LLM local, los
+        motores TTS, ffmpeg vía pydub) con los casos de uso, para una sesión
+        concreta.
 
-        ollama_client = HttpOllamaClient(cfg.ollama_host, cfg.ollama_model)
-        analyzer = OllamaSceneAnalyzer(ollama_client, cfg.analysis_chunk_chars)
+        Todas las rutas salen de la sesión, así que dos sesiones con los mismos
+        scene_id nunca se pisan los archivos generados."""
+        repository = SceneMapRepository(session.scene_map)
 
-        registry = EngineRegistry(cfg)
-        synthesizer = Synthesizer(cfg, registry)
+        analyzer = OllamaSceneAnalyzer(build_text_generator(cfg), cfg.analysis_chunk_chars)
+        synthesizer = Synthesizer(cfg, EngineRegistry(cfg), session.voice_dir)
+        exporter = ChapterExporter(cfg, session.voice_dir, session.chapters_dir)
 
-        pygame_engine = AudioEngine(cfg)
-        mpv_player = MpvPlayer(cfg)
-        playback = PlaybackController(cfg, pygame_engine, mpv_player)
-
-        exporter = ChapterExporter(cfg)
+        analyze = AnalyzeTranscriptUseCase(repository, analyzer)
+        export_chapter = ExportChapterUseCase(repository, exporter)
 
         return cls(
-            repository=repository,
-            analyze=AnalyzeTranscriptUseCase(repository, analyzer),
-            assign_audio=AssignSceneAudioUseCase(repository),
-            synthesize_chapter=SynthesizeChapterUseCase(repository, synthesizer),
-            play_chapter=PlayChapterUseCase(repository, playback),
-            export_chapter=ExportChapterUseCase(repository, exporter),
-            playback=playback,
+            build_audiobook=BuildAudiobookUseCase(
+                repository, analyze, synthesizer, export_chapter, session),
+            synthesizer=synthesizer,
         )
 
-    # ── API pública (lo único que ui.py llama) ────────────────────────────────
+    # ── API pública ───────────────────────────────────────────────────────────
 
-    def analyze(self, text_path: str | Path,
-                on_progress: Optional[Callable] = None) -> int:
-        return self._analyze.execute(text_path, on_progress)
-
-    def assign_audio(self, scene_id: int, channel: str, file_path: str | Path,
-                      fx_code: str = "") -> Scene:
-        return self._assign_audio.execute(scene_id, channel, file_path, fx_code)
-
-    def synthesize_chapter(self, chapter_number: int, force: bool = False,
-                            on_done: Optional[Callable] = None) -> list[SynthesisResult]:
-        return self._synthesize_chapter.execute(chapter_number, force, on_done)
-
-    def synthesize_scenes(self, scenes: list[Scene], force: bool = False,
-                           on_done: Optional[Callable] = None) -> list[SynthesisResult]:
-        """Sintetiza escenas sueltas (no todo un capítulo) — ej. re-síntesis puntual."""
-        return self._synthesize_chapter.synthesizer.synthesize_batch(scenes, force, on_done)
-
-    def voice_file_exists(self, scene: Scene) -> bool:
-        return self._synthesize_chapter.synthesizer.voice_file_exists(scene)
+    def build_audiobook(self, on_step: Optional[Callable[[str], None]] = None,
+                        on_scene: Optional[Callable[[Scene, bool], None]] = None
+                        ) -> AudiobookReport:
+        """Flujo completo de la sesión: analizar (si hace falta) → sintetizar → exportar."""
+        return self._build_audiobook.execute(on_step, on_scene)
 
     def engine_availability(self) -> dict[str, bool]:
-        return self._synthesize_chapter.synthesizer.engine_availability()
-
-    def play_chapter(self, chapter_number: int) -> Chapter:
-        return self._play_chapter.execute(chapter_number)
-
-    def export_chapter(self, chapter_number: int) -> Path:
-        return self._export_chapter.execute(chapter_number)
+        return self._synthesizer.engine_availability()

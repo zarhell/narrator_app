@@ -4,7 +4,7 @@ chapter_exporter.py — Exporta un capítulo a un único archivo navegable (RF-0
 Mezcla voz + ambiente + OST por escena y concatena las escenas del capítulo.
 Escribe, junto al audio, un sidecar JSON con el offset de inicio de cada
 escena — la metadata de navegación que un reproductor externo puede leer.
-(context/arquitectura-propuesta.md deja abierta la alternativa de capítulos
+(context/spec/arquitectura-propuesta.md deja abierta la alternativa de capítulos
 ID3 reales vía mutagen; se elige el sidecar para no sumar una dependencia.)
 """
 import json
@@ -13,7 +13,9 @@ from pathlib import Path
 
 from pydub import AudioSegment
 
-from .config import AppConfig, AMBIENT_DIR, CHAPTERS_DIR, OST_DIR, VOICE_DIR
+from .config import AppConfig, AMBIENT_DIR, OST_DIR
+from .fx_resolver import resolve_fx_cues
+from .logging_util import event
 from ..domain.scene_loader import Chapter, Scene
 
 
@@ -22,10 +24,13 @@ class ChapterExportError(Exception):
 
 
 class ChapterExporter:
-    """Implementa el Protocol ChapterExporterPort (app/ports.py)."""
+    """Implementa el Protocol ChapterExporterPort (app/domain/ports.py)."""
 
-    def __init__(self, cfg: AppConfig, output_format: str = "mp3"):
+    def __init__(self, cfg: AppConfig, voice_dir: Path, chapters_dir: Path,
+                 output_format: str = "mp3"):
         self.cfg = cfg
+        self.voice_dir = Path(voice_dir)
+        self.chapters_dir = Path(chapters_dir)
         self.output_format = output_format
 
     def export(self, chapter: Chapter) -> Path:
@@ -35,16 +40,18 @@ class ChapterExporter:
         mixed_scenes = [self._mix_scene(scene) for scene in chapter.scenes]
         combined, offsets_ms = self._concatenate(mixed_scenes)
 
-        CHAPTERS_DIR.mkdir(parents=True, exist_ok=True)
-        audio_path = CHAPTERS_DIR / f"chapter_{chapter.number:02d}.{self.output_format}"
+        self.chapters_dir.mkdir(parents=True, exist_ok=True)
+        audio_path = self.chapters_dir / f"chapter_{chapter.number:02d}.{self.output_format}"
         combined.export(audio_path, format=self.output_format)
 
         self._write_metadata(chapter, offsets_ms, audio_path)
         return audio_path
 
     def _mix_scene(self, scene: Scene) -> AudioSegment:
-        voice_path = VOICE_DIR / f"scene_{scene.scene_id:03d}.mp3"
+        voice_path = self.voice_dir / f"scene_{scene.scene_id:03d}.mp3"
         if not voice_path.exists():
+            event("export.missing_voice", level="error",
+                  scene_id=scene.scene_id, expected=voice_path.name)
             raise ChapterExportError(
                 f"Falta la voz sintetizada de la escena {scene.scene_id} ({voice_path})")
 
@@ -62,6 +69,17 @@ class ChapterExporter:
             layer = self._loop_to_length(AudioSegment.from_file(path), len(mixed))
             mixed = mixed.overlay(layer + self._to_db(volume))
 
+        return self._overlay_fx(mixed, scene)
+
+    def _overlay_fx(self, mixed: AudioSegment, scene: Scene) -> AudioSegment:
+        """
+        Superpone los FX puntuales (RF-08). Acá la posición es exacta: ya se
+        conoce la duración real de la escena mezclada, no hay que estimarla
+        como en la reproducción en vivo.
+        """
+        for fx_path, offset_ms in resolve_fx_cues(scene, len(mixed)):
+            fx_segment = AudioSegment.from_file(fx_path) + self._to_db(self.cfg.vol_fx)
+            mixed = mixed.overlay(fx_segment, position=min(offset_ms, len(mixed)))
         return mixed
 
     def _concatenate(self, segments: list[AudioSegment]) -> tuple[AudioSegment, list[int]]:

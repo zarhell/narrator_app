@@ -22,16 +22,18 @@ call .venv\Scripts\activate.bat
 echo  Instalando / verificando dependencias...
 pip install -r requirements.txt --quiet
 
-echo  Verificando mpv...
-mpv --version >nul 2>&1
+echo  Verificando ffmpeg...
+ffmpeg -version >nul 2>&1
 if errorlevel 1 (
-    echo  AVISO: mpv no encontrado en PATH.
-    echo  Descargalo en https://mpv.io/installation/ y agrega la carpeta al PATH.
-    echo  Sin mpv no se podran reproducir streams de YouTube.
+    echo  ERROR: ffmpeg no encontrado en PATH.
+    echo  Descargalo en https://ffmpeg.org/download.html y agrega la carpeta al PATH.
+    echo  Sin ffmpeg no se puede mezclar ni exportar el audio.
     echo.
+    pause
+    exit /b 1
 )
 
-echo  Iniciando Narrador...
+echo  Generando audiolibro...
 echo.
 python narrator.py
 

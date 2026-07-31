@@ -15,17 +15,15 @@ from .config import AMBIENT_DIR, OST_DIR, FX_DIR
 from ..domain.enums import Channel
 from ..domain.scene_loader import Chapter, Scene, SceneLoader
 
-_FX_CHANNEL = "fx"
-
 _CHANNEL_DIRS = {
     Channel.AMBIENT.value: AMBIENT_DIR,
     Channel.OST.value:     OST_DIR,
-    _FX_CHANNEL:           FX_DIR,
+    Channel.FX.value:      FX_DIR,
 }
 
 
 class SceneMapRepository:
-    """Implementa el Protocol SceneRepository (app/ports.py)."""
+    """Implementa el Protocol SceneRepository (app/domain/ports.py)."""
 
     def __init__(self, scene_map_path: str | Path):
         self._loader = SceneLoader(scene_map_path)
@@ -61,31 +59,31 @@ class SceneMapRepository:
             os.replace(tmp_path, self.path)
         self._loader.load()
 
-    def assign_audio(self, scene_id: int, channel: str, file_path: Path,
-                      fx_code: str = "") -> Scene:
-        """Valida que el archivo exista bajo sounds/<channel>/ y lo persiste (RF-03/RF-06)."""
-        scene = self.get_scene(scene_id)
-        if scene is None:
-            raise ValueError(f"Escena {scene_id} no existe en {self.path}")
+    def missing_audio_references(self) -> list[str]:
+        """
+        Referencias de audio manual que apuntan a archivos inexistentes o vacíos.
 
-        directory = _CHANNEL_DIRS.get(channel)
-        if directory is None:
-            raise ValueError(f"Canal de audio desconocido: {channel}")
+        El usuario asigna ambiente/OST/FX editando `scene_map.json` a mano
+        (RF-03/RF-06), así que un nombre mal escrito es el error más probable.
+        Se reporta antes de sintetizar, para no descubrirlo recién al exportar.
+        """
+        problems: list[str] = []
+        for scene in self.scenes:
+            for channel, filename in self._audio_references(scene):
+                path = _CHANNEL_DIRS[channel] / filename
+                if not path.exists() or path.stat().st_size == 0:
+                    problems.append(
+                        f"escena {scene.scene_id} · {channel}: falta {filename}")
+        return problems
 
-        resolved = file_path if file_path.is_absolute() else directory / file_path
-        if not resolved.exists() or resolved.stat().st_size == 0:
-            raise FileNotFoundError(
-                f"No existe (o está vacío) el archivo de audio: {resolved}")
-
-        if channel == Channel.AMBIENT.value:
-            scene.ambient_file = resolved.name
-        elif channel == Channel.OST.value:
-            scene.ost_file = resolved.name
-        else:
-            scene.fx_files[fx_code or resolved.stem] = resolved.name
-
-        self.save(self.scenes)
-        return scene
+    @staticmethod
+    def _audio_references(scene: Scene) -> list[tuple[str, str]]:
+        references = [
+            (Channel.AMBIENT.value, scene.ambient_file),
+            (Channel.OST.value,     scene.ost_file),
+        ]
+        references += [(Channel.FX.value, name) for name in scene.fx_files.values()]
+        return [(channel, name) for channel, name in references if name]
 
     def _to_dict(self, scene: Scene) -> dict:
         return {

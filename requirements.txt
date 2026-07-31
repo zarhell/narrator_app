@@ -1,11 +1,16 @@
 # Core
 pydub>=0.25.1
 rich>=13.7.0
-pygame>=2.5.2
 
-# Análisis de escenas (RF-01): requiere Ollama corriendo en local
-# (https://ollama.com), no es una dependencia pip — se habla por HTTP
-# vía stdlib (app/ollama_client.py).
+# Modelo de lenguaje — análisis de escenas (RF-01) y normalización (RF-12).
+# Se elige el backend con `llm_backend` en config.json:
+#   ollama   → servidor local aparte (https://ollama.com). No es dependencia
+#              pip: se habla por HTTP vía stdlib (app/infrastructure/ollama_client.py).
+#   llamacpp → el .gguf se carga dentro del proceso, sin servidor externo:
+#              pip install llama-cpp-python --extra-index-url \
+#                  https://abetlen.github.io/llama-cpp-python/whl/cu124
+#              (en Windows conviene el wheel precompilado que coincida con tu
+#              versión de CUDA; compilar desde fuente es frágil)
 
 # TTS local — instalación manual por motor:
 # IndexTTS2 → NO se instala con pip. Solo soporta `uv` (ver Menú → Sintetizar

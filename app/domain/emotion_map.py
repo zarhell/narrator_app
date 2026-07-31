@@ -1,13 +1,12 @@
 """
 emotion_map.py — Mapeo de emociones de escena a parámetros de cada motor TTS.
 
-Recibe objetos Scene tipados (mejora #4: ya no scene.__dict__) y usa
-el Enum Emotion (mejora #3). La tabla _EMOTION_TABLE sigue siendo el
-patrón extensible que la review destacó como bueno.
+Toda la traducción emoción → sliders/prompt/temperatura vive en _EMOTION_TABLE:
+agregar una emoción es agregarle una fila, sin tocar los motores.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from .enums        import Emotion, Engine, STRONG_EMOTIONS
+from .enums        import Emotion, STRONG_EMOTIONS
 from .scene_loader import Scene
 
 
@@ -46,12 +45,8 @@ class Qwen3Params:
 
 @dataclass
 class DIAParams:
-    temperature: float    = 0.8
-    cfg_scale:   float    = 3.0
-    allowed_tags: set[str] = field(default_factory=lambda: {
-        "[laughs]", "[cough]", "[sighs]", "[sniff]", "[clears throat]",
-        "[gasps]", "[whispers]", "[shouts]",
-    })
+    temperature: float = 0.8
+    cfg_scale:   float = 3.0
 
 
 # ── Tabla de mapeo principal ──────────────────────────────────────────────────

@@ -2,7 +2,7 @@
 enums.py — Enumeraciones y constantes compartidas.
 
 Centraliza los identificadores de motor, canales de audio y emociones
-para eliminar magic strings repartidas por el código (mejora #3).
+para que no queden como strings sueltas repartidas por el código.
 """
 from enum import Enum
 
@@ -32,6 +32,7 @@ class Channel(str, Enum):
     VOICE   = "voice"
     AMBIENT = "ambient"
     OST     = "ost"
+    FX      = "fx"     # efectos puntuales, one-shot (RF-08)
 
 
 class Emotion(str, Enum):

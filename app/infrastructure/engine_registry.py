@@ -1,9 +1,8 @@
 """
-engine_registry.py — Registro de motores TTS (mejoras #1 OCP + DIP).
+engine_registry.py — Registro de motores TTS.
 
-Reemplaza las cadenas if/elif de choose_engine() y _switch_engine() por
-un registro basado en datos. Añadir un motor nuevo es registrar una
-factory aquí; el Synthesizer no cambia.
+Registro basado en datos, no cadenas if/elif: añadir un motor nuevo es
+registrar una factory aquí; el Synthesizer no cambia (OCP + DIP).
 
 Responsabilidades:
   - Instanciación lazy de cada motor (se crea al primer uso).

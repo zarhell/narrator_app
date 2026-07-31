@@ -1,19 +1,19 @@
 """
 synthesizer.py — Orquestador delgado de síntesis de voz.
 
-Tras el refactor, este módulo ya NO conoce los motores concretos:
-delega la selección y el swap de VRAM al EngineRegistry (OCP + DIP).
-Solo coordina: resolver motor → activar → sintetizar → reportar.
+No conoce los motores concretos: delega la selección y el swap de VRAM al
+EngineRegistry (OCP + DIP). Solo coordina: resolver motor → activar →
+sintetizar → reportar.
 
-Incluye síntesis batch con concurrencia opcional (mejora #5):
-synth_workers=1 mantiene el comportamiento seguro para GPU;
-valores mayores paralelizan escenas independientes.
+Incluye síntesis batch con concurrencia opcional: synth_workers=1 mantiene
+el comportamiento seguro para GPU; valores mayores paralelizan escenas
+independientes.
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Optional
 
-from .config         import AppConfig, VOICE_DIR
+from .config         import AppConfig
 from ..domain.emotion_map    import EmotionMapper
 from .engine_registry import EngineRegistry
 from ..domain.enums          import Engine
@@ -23,15 +23,20 @@ from ..domain.tts_protocol   import SynthesisResult
 
 
 class Synthesizer:
-    def __init__(self, cfg: AppConfig, registry: Optional[EngineRegistry] = None):
-        self.cfg      = cfg
-        self.mapper   = EmotionMapper()
-        self.registry = registry or EngineRegistry(cfg, self.mapper)
+    def __init__(self, cfg: AppConfig, registry: Optional[EngineRegistry] = None,
+                 voice_dir: Optional[Path] = None):
+        self.cfg       = cfg
+        self.mapper    = EmotionMapper()
+        self.registry  = registry or EngineRegistry(cfg, self.mapper)
+        self.voice_dir = Path(voice_dir) if voice_dir else None
 
     # ── API pública ───────────────────────────────────────────────────────────
 
     def voice_path(self, scene: Scene) -> Path:
-        return VOICE_DIR / f"scene_{scene.scene_id:03d}.mp3"
+        """Ruta de la voz de la escena, dentro del output de su sesión."""
+        if self.voice_dir is None:
+            raise ValueError("Synthesizer necesita voice_dir para resolver rutas de voz")
+        return self.voice_dir / f"scene_{scene.scene_id:03d}.mp3"
 
     def voice_file_exists(self, scene: Scene) -> bool:
         return self.voice_path(scene).exists()
@@ -41,6 +46,7 @@ class Synthesizer:
         out_path = self.voice_path(scene)
         if out_path.exists() and not force:
             return SynthesisResult.success(out_path, "cache")
+        out_path.parent.mkdir(parents=True, exist_ok=True)
 
         engine_id = self.registry.resolve(scene)
         if engine_id is Engine.NONE:

@@ -6,6 +6,8 @@ import re
 from pathlib import Path
 from dataclasses import dataclass, field
 
+from .fx_cues import strip_fx_tags
+
 
 @dataclass
 class Scene:
@@ -26,52 +28,10 @@ class Scene:
     chapter:                  int    = 1
     chapter_title:            str    = "Capítulo 1"
 
-    # Íconos por emoción
-    EMOTION_ICONS = {
-        "tensión":    "⚡",
-        "misterio":   "🌫",
-        "alegría":    "☀",
-        "tristeza":   "🌧",
-        "acción":     "⚔",
-        "calma":      "🌿",
-        "épico":      "🔥",
-        "peligro":    "💀",
-        "revelación": "✨",
-    }
-
-    TIME_ICONS = {
-        "amanecer":   "🌅",
-        "mañana":     "🌤",
-        "tarde":      "🌇",
-        "noche":      "🌙",
-        "medianoche": "🌑",
-    }
-
-    WEATHER_ICONS = {
-        "claro":      "☀",
-        "nublado":    "☁",
-        "lluvia":     "🌧",
-        "tormenta":   "⛈",
-        "niebla":     "🌫",
-        "nieve":      "❄",
-    }
-
     @property
-    def emotion_icon(self) -> str:
-        return self.EMOTION_ICONS.get(self.emotion.lower(), "◆")
-
-    @property
-    def time_icon(self) -> str:
-        return self.TIME_ICONS.get(self.time_of_day.lower(), "◷")
-
-    @property
-    def weather_icon(self) -> str:
-        return self.WEATHER_ICONS.get(self.weather.lower(), "~")
-
-    @property
-    def text_preview(self) -> str:
-        text = self.original_text or ""
-        return text[:200].strip() + ("..." if len(text) > 200 else "")
+    def narrated_text(self) -> str:
+        """Texto tal como se escucha: sin los tags [FX:codigo] (RF-08)."""
+        return strip_fx_tags(self.original_text or "")
 
 
 @dataclass
@@ -79,22 +39,6 @@ class Chapter:
     number:  int
     title:   str
     scenes:  list[Scene] = field(default_factory=list)
-
-    @property
-    def scene_count(self) -> int:
-        return len(self.scenes)
-
-    @property
-    def text_length(self) -> int:
-        return sum(len(s.original_text) for s in self.scenes)
-
-    @property
-    def emotion_summary(self) -> str:
-        emotions = [s.emotion for s in self.scenes if s.emotion]
-        if not emotions:
-            return ""
-        from collections import Counter
-        return Counter(emotions).most_common(1)[0][0]
 
 
 class SceneLoader:
@@ -159,6 +103,10 @@ class SceneLoader:
                 current_chapter_title = scene.title
                 current_scenes        = [scene]
             else:
+                if m and not current_scenes:
+                    # Primera escena: su encabezado es el título real del
+                    # capítulo 1, no el placeholder "Prólogo / Inicio".
+                    current_chapter_title = scene.title
                 current_scenes.append(scene)
 
         if current_scenes:

@@ -12,7 +12,7 @@ import re
 from typing import Optional
 
 from .config import AMBIENT_DIR, OST_DIR, list_audio_files
-from ..domain.ports import OllamaClient, ProgressCallback, SceneAnalysisError
+from ..domain.ports import ProgressCallback, SceneAnalysisError, TextGenerator
 from ..domain.scene_loader import Scene
 
 SYSTEM_PROMPT_TEMPLATE = """Eres un director de audio para audiolibros de fantasía épica.
@@ -109,9 +109,9 @@ def split_by_headings(text: str, fallback_max_chars: int) -> list[tuple[str, str
 
 
 class OllamaSceneAnalyzer:
-    """Implementa el Protocol SceneAnalyzer (app/ports.py) usando Ollama."""
+    """Implementa el Protocol SceneAnalyzer (app/domain/ports.py) con un LLM local."""
 
-    def __init__(self, client: OllamaClient, chunk_chars: int = 6000):
+    def __init__(self, client: TextGenerator, chunk_chars: int = 6000):
         self.client = client
         self.chunk_chars = chunk_chars
 

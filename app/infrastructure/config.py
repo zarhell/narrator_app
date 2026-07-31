@@ -1,9 +1,13 @@
 """
-config.py — Configuración central tipada de la app (mejora #6).
+config.py — Configuración central tipada de la app.
 
-AppConfig reemplaza el dict plano por un dataclass con tipos explícitos.
-Mantiene compatibilidad hacia atrás vía to_dict()/from_dict() y el acceso
-por clave (cfg["campo"]) que usaban los módulos previos.
+AppConfig es un dataclass, no un dict plano: cada ajuste tiene tipo, valor por
+defecto y un comentario que explica para qué sirve. Sigue aceptando el acceso
+por clave (cfg["campo"]) porque varios módulos lo usan.
+
+from_dict() ignora las claves que no conoce, así que un config.json viejo carga
+sin romper — pero también sin avisar. Si un ajuste no surte efecto, revisá que
+el nombre exista acá.
 """
 import json
 from dataclasses import dataclass, asdict, fields
@@ -18,16 +22,14 @@ SOUNDS_DIR    = BASE_DIR / "sounds"
 AMBIENT_DIR   = SOUNDS_DIR / "ambient"
 OST_DIR       = SOUNDS_DIR / "ost"
 FX_DIR        = SOUNDS_DIR / "fx"
-SOUNDS_CACHE_DIR = SOUNDS_DIR / "cache"
+SESSIONS_DIR  = BASE_DIR / "sessions"
 OUTPUT_DIR    = BASE_DIR / "output"
-VOICE_DIR     = OUTPUT_DIR / "voice"
-SCENES_DIR    = OUTPUT_DIR / "scenes"
-CHAPTERS_DIR  = OUTPUT_DIR / "chapters"
 MODELS_DIR    = BASE_DIR / "models"
 CONFIG_FILE   = BASE_DIR / "config.json"
 
-for d in [AMBIENT_DIR, OST_DIR, FX_DIR, SOUNDS_CACHE_DIR, VOICE_DIR, SCENES_DIR,
-          CHAPTERS_DIR, MODELS_DIR]:
+# Las rutas de voz y capítulos son por sesión (ver app/infrastructure/sessions.py):
+# output/<sesión>/voice y output/<sesión>/chapters. Acá solo se crean las raíces.
+for d in [AMBIENT_DIR, OST_DIR, FX_DIR, SESSIONS_DIR, OUTPUT_DIR, MODELS_DIR]:
     d.mkdir(parents=True, exist_ok=True)
 
 
@@ -39,17 +41,48 @@ class AppConfig:
     vol_narrator:  float = 1.0
     vol_ambient:   float = 0.18
     vol_ost:       float = 0.12
-    fade_ms:       int   = 2500
-    max_tts_chars: int   = 4000
+    vol_fx:        float = 0.5
+    fade_ms:       int   = 2500   # fundido de entrada/salida de ambiente y OST
 
-    # ── Rutas de datos ───────────────────────────────────────────────────────
-    scene_map_path: str = str(BASE_DIR / "scene_map.json")
-    text_file_path: str = ""
+    # ── Pausas y respiración de la narración (RF-13) ───────────────────────────
+    # Silencio en milisegundos. Subilos si la narración suena apurada; bajalos si
+    # suena entrecortada.
+    pause_paragraph_ms: int = 900   # fin de párrafo: el modelo no puede saberlo
+    pause_ellipsis_ms:  int = 700   # beat dramático de los puntos suspensivos
+    pause_chunk_ms:     int = 300   # corte forzado por el límite del motor
+    # Estos dos en 0 = las pausas de frase y de coma las hace el modelo, que
+    # entona mejor. Con un valor > 0 se parte la síntesis en cada frase o
+    # cláusula: bastante más lento y con peor entonación. Probalos si querés un
+    # ritmo más marcado.
+    pause_sentence_ms:  int = 0
+    pause_comma_ms:     int = 0
 
-    # ── Ollama (análisis de escenas, RF-01) ───────────────────────────────────
+    # Sample de respiración (.mp3/.wav). Vacío = las pausas son silencio puro.
+    breath_sample:       str = ""
+    breath_min_pause_ms: int = 700   # desde qué pausa se escucha la respiración
+    breath_gain_db:      float = -6.0
+
+    # ── Modelo de lenguaje (análisis RF-01 + normalización RF-12) ─────────────
+    # "ollama"   → habla por HTTP con un servidor Ollama que corre aparte.
+    # "llamacpp" → carga un .gguf dentro del proceso; sin servidor externo.
+    llm_backend: str = "ollama"
+    # Solo para llamacpp: ruta al .gguf del modelo de análisis.
+    llm_model_path: str = ""
+    # Solo para ollama:
     ollama_host:  str = "http://localhost:11434"
     ollama_model: str = "llama3"
-    mpv_path:     str = "mpv"
+    analysis_chunk_chars: int = 6000   # tamaño del fragmento que se manda a analizar
+
+    # ── Normalización + enriquecido de transcripciones (RF-12) ────────────────
+    # Ruta del .txt/.md crudo a normalizar. El resultado es un archivo NUEVO:
+    # el original nunca se toca.
+    normalize_input:      str = ""
+    normalize_output_dir: str = str(SESSIONS_DIR)
+    # Modelo para normalizar. Vacío = usa el del análisis. Conviene uno más
+    # grande: acá el modelo escribe prosa, no solo clasifica.
+    normalize_model:      str = ""   # backend ollama
+    normalize_model_path: str = ""   # backend llamacpp
+    normalize_chunk_chars: int = 4000
 
     # ── Motor TTS local ──────────────────────────────────────────────────────
     tts_engine:     str = Engine.AUTO.value   # auto | indextts2 | qwen3 | dia
@@ -65,17 +98,14 @@ class AppConfig:
     qwen3_ref_text:  str = ""
     qwen3_seed:      int = 42
 
-    # ── Análisis de escenas (Ollama) ──────────────────────────────────────────
-    analysis_chunk_chars: int = 6000   # tamaño de fragmento enviado a Ollama
-
     # ── Hardware ─────────────────────────────────────────────────────────────
     tts_device:  str = "cuda"   # cuda | cpu
     tts_gpu_id:  int = 0
 
-    # ── Concurrencia (mejora #5) ─────────────────────────────────────────────
+    # ── Concurrencia ─────────────────────────────────────────────────────────
     synth_workers: int = 1   # >1 solo si la GPU tiene VRAM suficiente
 
-    # ── Acceso estilo dict (compatibilidad con módulos previos) ──────────────
+    # ── Acceso estilo dict ───────────────────────────────────────────────────
 
     def get(self, key: str, default: Any = None) -> Any:
         return getattr(self, key, default)
@@ -111,11 +141,6 @@ def load_config() -> AppConfig:
         with open(CONFIG_FILE, encoding="utf-8") as f:
             return AppConfig.from_dict(json.load(f))
     return AppConfig()
-
-
-def save_config(cfg: AppConfig) -> None:
-    with open(CONFIG_FILE, "w", encoding="utf-8") as f:
-        json.dump(cfg.to_dict(), f, ensure_ascii=False, indent=2)
 
 
 def list_audio_files(directory: Path) -> list[str]:
