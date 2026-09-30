@@ -19,18 +19,23 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from app.domain.ports import TextGenerator
+from app.domain.enums import Emotion
+from app.domain.ports import (
+    SceneAnalysisError, TextGenerator, TruncatedResponseError,
+)
 from app.infrastructure import llm as llm_module
 from app.infrastructure.config import AppConfig
 from app.infrastructure.llamacpp_client import LlamaCppClient
 from app.infrastructure.llm import LLAMACPP, OLLAMA, build_text_generator, llm_status
 from app.infrastructure.ollama_client import HttpOllamaClient
+from app.infrastructure.transcript_normalizer import SYSTEM_PROMPT
 
 
 class FakeTextGenerator:
     """Doble mínimo: solo lo que el Protocol pide."""
 
-    def generate(self, prompt: str, system: str, as_json: bool = True) -> str:
+    def generate(self, prompt: str, system: str, as_json: bool = True,
+                 schema: dict | None = None) -> str:
         return "{}"
 
 
@@ -233,6 +238,108 @@ def test_ollama_timeout_is_configurable_and_llamacpp_ignores_it():
     """llama.cpp corre in-process: no hay red que pueda colgarse."""
     client = build_text_generator(_cfg(llm_backend=OLLAMA), timeout_s=600.0)
     assert client.timeout_s == 600.0
+
+
+# ── Ventana de contexto (RF-19) ───────────────────────────────────────────────
+
+def test_context_budget_reaches_both_backends():
+    """llama.cpp fijaba n_ctx=8192 en una constante propia y Ollama no mandaba
+    nada, quedándose con el default de la instalación. El valor tiene que salir
+    de config para los dos, para que no puedan volver a divergir."""
+    cfg = _cfg(llm_num_ctx=12_000, llm_num_predict=5_000)
+
+    ollama = build_text_generator(cfg)
+    assert (ollama.num_ctx, ollama.num_predict) == (12_000, 5_000)
+
+    llamacpp = build_text_generator(_cfg(llm_backend=LLAMACPP, llm_model_path="m.gguf",
+                                         llm_num_ctx=12_000, llm_num_predict=5_000))
+    assert (llamacpp.n_ctx, llamacpp.max_tokens) == (12_000, 5_000)
+
+
+def test_the_request_body_carries_the_context_window():
+    """Sin `options.num_ctx` en el cuerpo, Ollama usa su default y trunca el
+    prompt por izquierda — justo donde va el system prompt con el formato."""
+    payload = HttpOllamaClient("http://x", "m", num_ctx=9_000,
+                               num_predict=3_000)._payload("p", "s", as_json=True)
+
+    assert payload["options"] == {"num_ctx": 9_000, "num_predict": 3_000}
+    assert payload["format"] == "json"
+    assert payload["system"] == "s" and payload["prompt"] == "p"
+
+
+def test_request_body_carries_schema_when_provided():
+    schema = {"type": "object", "required": ["scenes"]}
+    payload = HttpOllamaClient("http://x", "m")._payload("p", "s", as_json=True, schema=schema)
+    assert payload["format"] == schema
+
+
+def test_plain_text_requests_still_carry_the_options():
+    payload = HttpOllamaClient("http://x", "m")._payload("p", "s", as_json=False)
+
+    assert "format" not in payload
+    assert payload["options"]["num_ctx"] > 0
+
+
+def test_a_truncated_response_is_not_reported_as_broken_json():
+    """Ollama avisa en `done_reason` que se quedó sin tokens. Sin mirarlo, una
+    respuesta cortada llega como «JSON inválido» y manda a buscar el problema a
+    la calidad del modelo — cuando el arreglo es al revés: pedirle menos."""
+    client = HttpOllamaClient("http://x", "m", num_predict=4096)
+
+    try:
+        client._check_truncation({"done_reason": "length", "eval_count": 4096,
+                                  "response": '{"scenes": [{"tit'})
+        assert False, "debería haber lanzado TruncatedResponseError"
+    except TruncatedResponseError as exc:
+        assert "4096" in str(exc)
+
+    # Una respuesta que terminó sola no dispara nada.
+    client._check_truncation({"done_reason": "stop", "eval_count": 1306})
+
+
+def test_truncation_is_a_kind_of_analysis_error():
+    """Subclase para que el manejo existente siga funcionando sin cambios."""
+    assert issubclass(TruncatedResponseError, SceneAnalysisError)
+
+
+def test_the_output_budget_fits_in_the_context_window():
+    """El prompt y la respuesta comparten la misma ventana. Si `llm_num_predict`
+    no entra en lo que sobra, el modelo se corta a la mitad — que es como se
+    perdieron 19 fragmentos de una corrida de media hora."""
+    cfg = AppConfig()
+    prompt_tipico = 2_200          # medido sobre un fragmento real
+
+    assert cfg.llm_num_predict + prompt_tipico <= cfg.llm_num_ctx, (
+        f"con num_ctx={cfg.llm_num_ctx} y un prompt de {prompt_tipico}, "
+        f"num_predict={cfg.llm_num_predict} no entra")
+    # Y que no deje la mitad de la ventana sin usar, que era el problema previo.
+    assert cfg.llm_num_predict >= (cfg.llm_num_ctx - prompt_tipico) * 0.8
+
+
+def test_the_default_context_covers_a_real_normalizer_call():
+    """Regresión con presupuesto medido: si alguien agranda el system prompt o
+    normalize_chunk_chars, que falle acá y no a los 30 minutos de corrida.
+
+    Medido el 2026-08-04: system 3.093 chars + fragmento 4.015 + salida
+    enriquecida ~5.575 = unos 3.963 tokens a 3,2 chars por token.
+    """
+    cfg = AppConfig()
+    system = SYSTEM_PROMPT.format(
+        known_codes="amb_taberna, fx_puerta, ost_kael",
+        emotions=", ".join(e.value for e in Emotion),
+        continuity="venís del capítulo 3 «El bosque», última escena «La emboscada»",
+    )
+
+    chars_por_token = 3.2
+    enriquecido = 1.4          # el texto debe crecer, no encogerse
+    entrada = len(system) + cfg.normalize_chunk_chars
+    salida = cfg.normalize_chunk_chars * enriquecido
+    tokens = (entrada + salida) / chars_por_token
+
+    assert cfg.llm_num_ctx >= tokens, (
+        f"llm_num_ctx={cfg.llm_num_ctx} no cubre los {tokens:.0f} tokens que "
+        f"necesita una llamada del normalizador")
+    assert cfg.llm_num_predict >= salida / chars_por_token
 
 
 def _run_all():

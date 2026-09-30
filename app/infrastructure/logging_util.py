@@ -1,18 +1,13 @@
 """
-logging_util.py — Logger central y observabilidad de la app (RNF-08).
+logging_util.py — Logger central y observabilidad (RNF-08).
 
-Canal único para trazas de error, en lugar de silenciarlas con
-'except Exception → return False' o esparcirlas en print().
+Canal único para trazas, en lugar de silenciarlas con 'except → return False'
+o esparcirlas en print(). `notify` es un mensaje libre; `event` lleva un nombre
+estable y contexto estructurado, para diagnosticar sin depender de que el
+usuario reproduzca el fallo.
 
-Dos niveles de reporte:
-  - notify(level, message): mensaje libre para el usuario.
-  - event(name, level, **context): evento observable con nombre estable y
-    contexto estructurado (escena, motor, canal...), para poder diagnosticar
-    un fallo sin depender de que el usuario lo reproduzca y lo describa.
-
-El logger escribe a un archivo en la raíz del repo. Lo que el usuario ve por
-consola no sale de acá: la interfaz lo recibe por callbacks (on_step, on_scene),
-así que la lógica no conoce la presentación.
+Escribe a un archivo en la raíz del repo. Lo que el usuario ve por consola no
+sale de acá: la interfaz lo recibe por callbacks.
 """
 import logging
 from pathlib import Path
@@ -43,20 +38,12 @@ log = _build_logger()
 
 
 def notify(level: str, message: str) -> None:
-    """
-    Registra un mensaje libre en el log.
-    level: 'info' | 'warning' | 'error'
-    """
+    """level: 'info' | 'warning' | 'error'"""
     getattr(log, level, log.info)(message)
 
 
 def event(name: str, level: str = "info", **context: Any) -> None:
-    """
-    Registra un evento observable: nombre estable + contexto estructurado.
-
-    El nombre (ej. 'tts.oom') es grepeable y no cambia con la redacción del
-    mensaje; el contexto se serializa como pares clave=valor.
-    """
+    """El nombre (ej. 'tts.oom') es grepeable y no cambia con la redacción."""
     notify(level, _format_event(name, context))
 
 
@@ -68,12 +55,8 @@ def _format_event(name: str, context: dict[str, Any]) -> str:
 
 
 def is_out_of_memory(exc: BaseException) -> bool:
-    """
-    True si la excepción corresponde a memoria de GPU agotada.
-
-    Se clasifica sin importar torch (puede no estar instalado): por nombre
-    de clase o por el texto del mensaje, que es como CUDA reporta el fallo.
-    """
+    """Se clasifica sin importar torch (puede no estar instalado): por nombre de
+    clase o por el texto del mensaje, que es como CUDA reporta el fallo."""
     if type(exc).__name__ == "OutOfMemoryError":
         return True
     message = str(exc).lower()

@@ -17,7 +17,7 @@ from app.infrastructure.logging_util import (
     _LOG_FILE, event, is_out_of_memory, log, notify,
 )
 from app.infrastructure.local_tts import _failure
-from app.domain.scene_loader import Scene
+from app.domain.guion import Scene
 
 
 class CudaOutOfMemoryError(RuntimeError):

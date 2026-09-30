@@ -1,6 +1,4 @@
-"""
-export_chapter.py — Caso de uso: exportar un capítulo a mp3 navegable (RF-07).
-"""
+"""export_chapter.py — Caso de uso: exportar un capítulo a mp3 navegable (RF-07)."""
 from pathlib import Path
 
 from ...domain.ports import ChapterExporterPort, ChapterNotFoundError, SceneRepository

@@ -1,16 +1,11 @@
 """
-llm.py — Elección y diagnóstico del modelo de lenguaje (RF-01, RF-12).
+llm.py — Construcción y diagnóstico del modelo de lenguaje (RF-12, RF-19).
 
-Dos responsabilidades, las dos sobre el mismo Protocol TextGenerator:
-
-  - `build_text_generator()` es el **único** lugar donde se construye el cliente.
-    Quien lo usa (el analizador de escenas, el normalizador) no sabe si detrás
-    hay un servidor Ollama o un .gguf cargado en proceso.
-
-  - `llm_status()` responde *antes* de arrancar el pipeline si el modelo está
-    disponible, y si no lo está, **cuál** de los motivos posibles es. Sin esto
-    el usuario se entera a mitad de camino, con un error de conexión que asume
-    que Ollama está instalado — y puede no estarlo nunca haber estado.
+`build_text_generator()` es el único lugar donde se construye el cliente, así
+que quien lo usa no sabe si detrás hay un servidor Ollama o un .gguf en
+proceso. `llm_status()` responde antes de arrancar el pipeline si el modelo
+está disponible y, si no, cuál de los motivos es: sin eso el usuario se entera
+a mitad de camino con un error de conexión que asume que Ollama está instalado.
 """
 import importlib.util
 import json
@@ -39,7 +34,6 @@ _SWITCH_HINT = ('O cambiá "llm_backend" a "llamacpp" en config.json para cargar
 
 @dataclass(frozen=True)
 class LlmStatus:
-    """Resultado del preflight: qué backend hay, si sirve, y qué hacer si no."""
     ready:   bool
     backend: str
     detail:  str
@@ -50,15 +44,16 @@ class LlmStatus:
 
 def build_text_generator(cfg: AppConfig, timeout_s: float = 120.0, *,
                          normalization: bool = False) -> TextGenerator:
-    """Devuelve el cliente que corresponde a `cfg.llm_backend`.
-
-    `timeout_s` solo aplica al backend Ollama (llama.cpp corre in-process, así
-    que no hay red que pueda colgarse).
-    """
+    """`timeout_s` solo aplica a Ollama (llama.cpp corre in-process). La
+    ventana de contexto va a los dos, en un solo lugar, para que no vuelvan a
+    divergir (RF-19)."""
     model, model_path = _selection(cfg, normalization)
     if _backend(cfg) == LLAMACPP:
-        return LlamaCppClient(model_path)
-    return HttpOllamaClient(cfg.ollama_host, model, timeout_s=timeout_s)
+        return LlamaCppClient(model_path, n_ctx=cfg.llm_num_ctx,
+                              max_tokens=cfg.llm_num_predict)
+    return HttpOllamaClient(cfg.ollama_host, model, timeout_s=timeout_s,
+                            num_ctx=cfg.llm_num_ctx,
+                            num_predict=cfg.llm_num_predict)
 
 
 # ── Preflight ─────────────────────────────────────────────────────────────────
@@ -152,12 +147,9 @@ def _backend(cfg: AppConfig) -> str:
 
 
 def _selection(cfg: AppConfig, normalization: bool) -> tuple[str, str]:
-    """(modelo de Ollama, ruta del .gguf) que le toca a cada tarea.
-
-    Normalizar y analizar pueden usar modelos distintos: normalizar escribe
-    prosa que el narrador va a leer en voz alta, así que conviene uno más
-    grande (RF-12). Vacío = usa el del análisis.
-    """
+    """(modelo de Ollama, ruta del .gguf) de cada tarea. Normalizar escribe
+    prosa que el narrador lee en voz alta, así que conviene un modelo más
+    grande que el del análisis (RF-12). Vacío = usa el del análisis."""
     if normalization:
         return (cfg.normalize_model or cfg.ollama_model,
                 cfg.normalize_model_path or cfg.llm_model_path)

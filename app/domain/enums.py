@@ -1,14 +1,8 @@
-"""
-enums.py — Enumeraciones y constantes compartidas.
-
-Centraliza los identificadores de motor, canales de audio y emociones
-para que no queden como strings sueltas repartidas por el código.
-"""
+"""enums.py — Identificadores compartidos: motores, canales y emociones."""
 from enum import Enum
 
 
 class Engine(str, Enum):
-    """Motores TTS soportados. Hereda de str para comparación directa."""
     AUTO      = "auto"
     INDEXTTS2 = "indextts2"
     QWEN3     = "qwen3"
@@ -28,15 +22,13 @@ class Engine(str, Enum):
 
 
 class Channel(str, Enum):
-    """Canales de audio simultáneos."""
     VOICE   = "voice"
     AMBIENT = "ambient"
     OST     = "ost"
-    FX      = "fx"     # efectos puntuales, one-shot (RF-08)
+    FX      = "fx"
 
 
 class Emotion(str, Enum):
-    """Emociones reconocidas por el mapeador. Fallback a CALMA."""
     TENSION    = "tensión"
     MISTERIO   = "misterio"
     ALEGRIA    = "alegría"
@@ -55,7 +47,7 @@ class Emotion(str, Enum):
             return cls.CALMA
 
 
-# Emociones que activan IndexTTS2 en modo auto (control emocional fuerte)
+# Las que activan IndexTTS2 en modo auto: es el motor con control emocional.
 STRONG_EMOTIONS: frozenset[Emotion] = frozenset({
     Emotion.TENSION, Emotion.ACCION, Emotion.PELIGRO,
     Emotion.EPICO, Emotion.REVELACION,

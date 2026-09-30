@@ -1,13 +1,8 @@
 """
-synthesizer.py — Orquestador delgado de síntesis de voz.
+synthesizer.py — Coordina la síntesis: resolver motor → activar → sintetizar.
 
 No conoce los motores concretos: delega la selección y el swap de VRAM al
-EngineRegistry (OCP + DIP). Solo coordina: resolver motor → activar →
-sintetizar → reportar.
-
-Incluye síntesis batch con concurrencia opcional: synth_workers=1 mantiene
-el comportamiento seguro para GPU; valores mayores paralelizan escenas
-independientes.
+EngineRegistry (OCP + DIP).
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -18,8 +13,13 @@ from ..domain.emotion_map    import EmotionMapper
 from .engine_registry import EngineRegistry
 from ..domain.enums          import Engine
 from .logging_util   import notify
-from ..domain.scene_loader   import Scene
+from ..domain.guion         import Scene
 from ..domain.tts_protocol   import SynthesisResult
+
+# `engine_used` cuando no se sintetizó nada porque el mp3 ya estaba. Es una
+# constante y no un literal suelto porque el preview lo compara para saber si
+# la voz se reusó, y un typo ahí no fallaría: diría "sintetizada" siempre.
+CACHED = "cache"
 
 
 class Synthesizer:
@@ -33,7 +33,6 @@ class Synthesizer:
     # ── API pública ───────────────────────────────────────────────────────────
 
     def voice_path(self, scene: Scene) -> Path:
-        """Ruta de la voz de la escena, dentro del output de su sesión."""
         if self.voice_dir is None:
             raise ValueError("Synthesizer necesita voice_dir para resolver rutas de voz")
         return self.voice_dir / f"scene_{scene.scene_id:03d}.mp3"
@@ -42,10 +41,9 @@ class Synthesizer:
         return self.voice_path(scene).exists()
 
     def synthesize_scene(self, scene: Scene, force: bool = False) -> SynthesisResult:
-        """Sintetiza una escena. Delega la selección de motor al registry."""
         out_path = self.voice_path(scene)
         if out_path.exists() and not force:
-            return SynthesisResult.success(out_path, "cache")
+            return SynthesisResult.success(out_path, CACHED)
         out_path.parent.mkdir(parents=True, exist_ok=True)
 
         engine_id = self.registry.resolve(scene)
@@ -71,21 +69,14 @@ class Synthesizer:
         force: bool = False,
         on_done=None,
     ) -> list[SynthesisResult]:
-        """
-        Sintetiza varias escenas. Usa concurrencia si synth_workers > 1.
-
-        Con modelos locales en una sola GPU, synth_workers debe ser 1
-        (el swap de VRAM no es thread-safe). Con Azure o multi-GPU,
-        subir workers acelera el batch.
-        on_done(scene, result) — callback opcional por escena completada.
-        """
+        """Con modelos locales en una sola GPU, `synth_workers` debe ser 1: el
+        swap de VRAM no es thread-safe. Con multi-GPU, subirlo acelera."""
         workers = max(1, int(self.cfg.synth_workers))
         if workers == 1:
             return self._batch_sequential(scenes, force, on_done)
         return self._batch_concurrent(scenes, force, workers, on_done)
 
     def engine_availability(self) -> dict[str, bool]:
-        """Estado de cada motor, con claves string para la UI."""
         return {eng.value: ok for eng, ok in self.registry.availability().items()}
 
     def unload_all(self) -> None:

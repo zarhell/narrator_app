@@ -1,12 +1,13 @@
 """
 tests/test_use_cases.py — Valida los casos de uso de context/spec/casos-de-uso.md.
 
-Sin GPU ni red real: Ollama se reemplaza por un FakeOllamaClient inyectado
-(DIP) y los motores TTS por MockEngine. ffmpeg sí se usa de verdad vía pydub
-(ya es un requisito de la app, RNF-03).
+Sin GPU ni red: los motores TTS son MockEngine inyectados (DIP). ffmpeg sí se
+usa de verdad vía pydub (ya es un requisito de la app, RNF-03).
 
-El pipeline completo y el aislamiento entre sesiones viven en
-tests/test_sessions.py; acá se prueban los casos de uso por separado.
+El guion ya viene hecho: producirlo es trabajo de `normalizar.py`, que se
+prueba en tests/test_normalizer.py. El pipeline completo y el aislamiento entre
+sesiones viven en tests/test_sessions.py; acá se prueban los casos de uso por
+separado.
 
 Ejecutar:  python -m pytest tests/  (o)  python tests/test_use_cases.py
 """
@@ -19,21 +20,19 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from pydub import AudioSegment
 
-from app.application.use_cases.analyze_transcript import AnalyzeTranscriptUseCase
 from app.application.use_cases.build_audiobook import (
-    BuildAudiobookUseCase, MissingTranscriptError,
+    BuildAudiobookUseCase, MissingGuionError,
 )
 from app.application.use_cases.export_chapter import ExportChapterUseCase
 from app.application.use_cases.synthesize_chapter import SynthesizeChapterUseCase
 from app.domain.enums import Engine
-from app.domain.ports import ChapterNotFoundError, SceneAnalysisError
-from app.domain.scene_loader import Chapter, Scene
+from app.domain.guion import Chapter, Guion, Scene, SoundCue
+from app.domain.ports import ChapterNotFoundError
 from app.domain.tts_protocol import SynthesisResult
 from app.infrastructure.chapter_exporter import ChapterExporter, ChapterExportError
-from app.infrastructure.config import AMBIENT_DIR, AppConfig
+from app.infrastructure.config import AppConfig
 from app.infrastructure.engine_registry import EngineRegistry
-from app.infrastructure.ollama_scene_analyzer import OllamaSceneAnalyzer
-from app.infrastructure.scene_map_repository import SceneMapRepository
+from app.infrastructure.guion_repository import GuionRepository
 from app.infrastructure.sessions import Session
 from app.infrastructure.synthesizer import Synthesizer
 
@@ -57,36 +56,6 @@ class MockEngine:
         pass
 
 
-class FakeOllamaClient:
-    """Devuelve JSON válido sin pegarle a un Ollama real (UC-INT-02/03)."""
-
-    def __init__(self):
-        self.calls = 0
-
-    def generate(self, prompt: str, system: str) -> str:
-        self.calls += 1
-        return json.dumps({
-            "title": f"Escena generada {self.calls}",
-            "location": "Bosque", "time_of_day": "noche", "weather": "niebla",
-            "atmosphere": "Aire denso y silencioso.", "emotion": "misterio",
-            "emotion_intensity": 0.6, "ambient_file": None, "ost_file": None,
-            "ambient_intro_description": "", "dialogue_tags": [],
-        })
-
-
-class FailingOllamaClient:
-    """Simula Ollama caído (UC-INT-09)."""
-
-    def generate(self, prompt: str, system: str) -> str:
-        raise SceneAnalysisError("Ollama no disponible (simulado)")
-
-
-def _tmp_text(content: str) -> Path:
-    path = Path(tempfile.mktemp(suffix=".txt"))
-    path.write_text(content, encoding="utf-8")
-    return path
-
-
 def _mock_synthesizer(voice_dir: Path) -> Synthesizer:
     cfg = AppConfig()
     cfg.tts_engine = Engine.QWEN3.value
@@ -95,97 +64,47 @@ def _mock_synthesizer(voice_dir: Path) -> Synthesizer:
     return Synthesizer(cfg, registry, voice_dir)
 
 
-SAMPLE_TEXT = "Primer fragmento bien distinto.\n\nSegundo fragmento, también distinto."
-
-
-# ── UC-E2E-01 / UC-INT-02 / UC-INT-03 ──────────────────────────────────────────
-
-def test_analyze_transcript_uses_ollama_and_persists_scene_map():
-    text_path = _tmp_text(SAMPLE_TEXT)
-    scene_map_path = Path(tempfile.mktemp(suffix=".json"))
-    try:
-        repository = SceneMapRepository(scene_map_path)
-        analyzer = OllamaSceneAnalyzer(FakeOllamaClient(), chunk_chars=20)
-
-        count = AnalyzeTranscriptUseCase(repository, analyzer).execute(text_path)
-
-        assert count == 2
-        assert scene_map_path.exists()
-        reloaded = SceneMapRepository(scene_map_path)
-        reloaded.load()
-        assert len(reloaded.scenes) == 2
-        assert reloaded.scenes[0].title == "Escena generada 1"
-        assert reloaded.scenes[0].emotion == "misterio"
-    finally:
-        text_path.unlink(missing_ok=True)
-        scene_map_path.unlink(missing_ok=True)
-
-
-# ── UC-INT-09 ───────────────────────────────────────────────────────────────
-
-def test_analyze_transcript_raises_when_ollama_unavailable():
-    text_path = _tmp_text(SAMPLE_TEXT)
-    scene_map_path = Path(tempfile.mktemp(suffix=".json"))
-    try:
-        repository = SceneMapRepository(scene_map_path)
-        analyzer = OllamaSceneAnalyzer(FailingOllamaClient(), chunk_chars=20)
-
-        try:
-            AnalyzeTranscriptUseCase(repository, analyzer).execute(text_path)
-            assert False, "debería haber lanzado SceneAnalysisError"
-        except SceneAnalysisError:
-            pass
-
-        assert not scene_map_path.exists()   # no queda a medio escribir
-    finally:
-        text_path.unlink(missing_ok=True)
-        scene_map_path.unlink(missing_ok=True)
+def _scenes(*ids: int, **kwargs) -> list[Scene]:
+    return [Scene(scene_id=i, title=f"Escena {i}", paragraphs=["Texto."], **kwargs)
+            for i in ids]
 
 
 # ── UC-E2E-03 / UC-INT-04 / UC-INT-05 ──────────────────────────────────────
 
 def test_synthesize_chapter_resolves_engine_and_writes_voice_files():
-    scene_map_path = Path(tempfile.mktemp(suffix=".json"))
-    scenes = [Scene(scene_id=1801 + i, title=f"Escena {i}", emotion="calma")
-              for i in range(3)]
-    try:
-        repository = SceneMapRepository(scene_map_path)
-        repository.save(scenes)
+    with tempfile.TemporaryDirectory() as tmp:
+        repository = GuionRepository(Path(tmp) / "guion.json")
+        scenes = _scenes(1801, 1802, 1803, emotion="calma")
+        repository.save(Guion(scenes=scenes))
 
-        with tempfile.TemporaryDirectory() as voice_dir:
-            synthesizer = _mock_synthesizer(Path(voice_dir))
-            use_case = SynthesizeChapterUseCase(repository, synthesizer)
+        voice_dir = Path(tmp) / "voice"
+        use_case = SynthesizeChapterUseCase(repository, _mock_synthesizer(voice_dir))
 
-            results = use_case.execute(repository.chapters[0].number, force=True)
+        results = use_case.execute(repository.chapters[0].number, force=True)
 
-            assert all(r.ok for r in results)
-            for scene in scenes:
-                assert (Path(voice_dir) / f"scene_{scene.scene_id:03d}.mp3").exists()
-    finally:
-        scene_map_path.unlink(missing_ok=True)
+        assert all(r.ok for r in results)
+        for scene in scenes:
+            assert (voice_dir / f"scene_{scene.scene_id:03d}.mp3").exists()
 
 
 def test_synthesize_chapter_raises_for_unknown_chapter():
-    scene_map_path = Path(tempfile.mktemp(suffix=".json"))
-    try:
-        repository = SceneMapRepository(scene_map_path)
-        repository.save([Scene(scene_id=1)])
-        with tempfile.TemporaryDirectory() as voice_dir:
-            use_case = SynthesizeChapterUseCase(
-                repository, _mock_synthesizer(Path(voice_dir)))
-            try:
-                use_case.execute(999)
-                assert False, "debería haber lanzado ChapterNotFoundError"
-            except ChapterNotFoundError:
-                pass
-    finally:
-        scene_map_path.unlink(missing_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        repository = GuionRepository(Path(tmp) / "guion.json")
+        repository.save(Guion(scenes=_scenes(1)))
+
+        use_case = SynthesizeChapterUseCase(
+            repository, _mock_synthesizer(Path(tmp) / "voice"))
+        try:
+            use_case.execute(999)
+            assert False, "debería haber lanzado ChapterNotFoundError"
+        except ChapterNotFoundError:
+            pass
 
 
 # ── UC-E2E-05 / UC-INT-08 ───────────────────────────────────────────────────
 
 def test_export_chapter_creates_navigable_file_with_metadata():
-    scenes = [Scene(scene_id=2001, title="Escena A"), Scene(scene_id=2002, title="Escena B")]
+    scenes = _scenes(2001, 2002)
     with tempfile.TemporaryDirectory() as tmp:
         voice_dir, chapters_dir = Path(tmp) / "voice", Path(tmp) / "chapters"
         voice_dir.mkdir()
@@ -204,7 +123,7 @@ def test_export_chapter_creates_navigable_file_with_metadata():
 
 
 def test_export_chapter_fails_when_voice_missing():
-    chapter = Chapter(number=78, title="Sin voz", scenes=[Scene(scene_id=2099)])
+    chapter = Chapter(number=78, title="Sin voz", scenes=_scenes(2099))
     with tempfile.TemporaryDirectory() as tmp:
         exporter = ChapterExporter(AppConfig(), Path(tmp) / "voice", Path(tmp) / "chapters")
         try:
@@ -216,48 +135,79 @@ def test_export_chapter_fails_when_voice_missing():
 
 # ── Conductas del pipeline (el flujo completo vive en test_sessions.py) ──────
 
-def _pipeline(tmp: Path, scenes=None) -> BuildAudiobookUseCase:
-    """Pipeline listo para usar, con la sesión apuntando a directorios temporales."""
+def _pipeline(tmp: Path, guion: Guion | None = None) -> BuildAudiobookUseCase:
+    """Pipeline listo para usar, con la sesión en directorios temporales."""
     session = Session(
-        name="tmp", transcript=tmp / "no_existe.md", scene_map=tmp / "scene_map.json",
+        name="tmp", guion=tmp / "guion.json",
         voice_dir=tmp / "voice", chapters_dir=tmp / "chapters",
     )
-    repository = SceneMapRepository(session.scene_map)
-    if scenes:
-        repository.save(scenes)
+    repository = GuionRepository(session.guion)
+    if guion is not None:
+        repository.save(guion)
 
-    synthesizer = _mock_synthesizer(session.voice_dir)
-    analyze = AnalyzeTranscriptUseCase(
-        repository, OllamaSceneAnalyzer(FakeOllamaClient(), chunk_chars=20))
     export = ExportChapterUseCase(
         repository,
         ChapterExporter(AppConfig(), session.voice_dir, session.chapters_dir))
 
-    return BuildAudiobookUseCase(repository, analyze, synthesizer, export, session)
+    return BuildAudiobookUseCase(
+        repository, _mock_synthesizer(session.voice_dir), export, session)
 
 
-def test_pipeline_reports_manual_audio_that_does_not_exist():
-    """El usuario asigna los tracks editando scene_map.json a mano: un nombre
-    mal escrito se avisa antes de sintetizar, no recién al exportar."""
+def test_pipeline_reports_audio_that_is_not_assigned_yet():
+    """El catálogo del guion nace sin .mp3: se avisa qué falta conseguir, con
+    la descripción que escribió el modelo **y cuánto tiene que durar** (RF-23),
+    antes de gastar tiempo sintetizando."""
     with tempfile.TemporaryDirectory() as tmp:
-        pipeline = _pipeline(Path(tmp), [
-            Scene(scene_id=1, title="Con ambiente roto",
-                  original_text="Texto.", ambient_file="no_existe.mp3"),
-        ])
+        guion = Guion(
+            sounds={"amb_taberna": SoundCue("amb_taberna", "ambient", None,
+                                            "murmullo de taberna")},
+            scenes=_scenes(1, ambient_cue="amb_taberna"),
+        )
+        report = _pipeline(Path(tmp), guion).execute()
 
-        report = pipeline.execute()
-
-        assert report.missing_audio == ["escena 1 · ambient: falta no_existe.mp3"]
+        assert report.missing_audio == [
+            "amb_taberna (ambient): sin .mp3 asignado — murmullo de taberna "
+            "· conseguí uno de ≥ 0:01"]
         assert report.ok   # es un aviso, no frena el export
 
 
-def test_pipeline_fails_clearly_without_scene_map_or_transcript():
+def test_pipeline_writes_the_recommended_duration_into_the_guion():
+    """El campo es el entregable: `narrator.py` lo deja escrito en el catálogo
+    para que el trabajo manual de conseguir el audio sea concreto (RF-23)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        session = Path(tmp)
+        guion = Guion(
+            sounds={"amb_taberna": SoundCue("amb_taberna", "ambient", None, "murmullo")},
+            scenes=_scenes(1, ambient_cue="amb_taberna", ambient_solo_ms=4000),
+        )
+        _pipeline(session, guion).execute()
+
+        catalogo = json.loads((session / "guion.json").read_text(encoding="utf-8"))
+
+        # 4 s de solo + la narración: el solo es pista que suena, no un descuento.
+        assert catalogo["sounds"]["amb_taberna"]["min_duration_ms"] == 5000
+
+
+def test_pipeline_reports_a_filename_that_does_not_exist():
+    """Un nombre mal escrito se avisa antes de sintetizar, no al exportar."""
+    with tempfile.TemporaryDirectory() as tmp:
+        guion = Guion(
+            sounds={"amb_x": SoundCue("amb_x", "ambient", "no_existe.mp3")},
+            scenes=_scenes(1, ambient_cue="amb_x"),
+        )
+        report = _pipeline(Path(tmp), guion).execute()
+
+        assert report.missing_audio == ["amb_x (ambient): falta no_existe.mp3 en ambient/"]
+        assert report.ok
+
+
+def test_pipeline_fails_clearly_without_a_guion():
     with tempfile.TemporaryDirectory() as tmp:
         try:
             _pipeline(Path(tmp)).execute()
-            assert False, "debería haber lanzado MissingTranscriptError"
-        except MissingTranscriptError as exc:
-            assert "transcripción" in str(exc)
+            assert False, "debería haber lanzado MissingGuionError"
+        except MissingGuionError as exc:
+            assert "normalizar.py" in str(exc)
 
 
 def test_pipeline_skips_export_when_a_scene_fails():
@@ -267,7 +217,7 @@ def test_pipeline_skips_export_when_a_scene_fails():
             return SynthesisResult.failure("motor roto", self.name)
 
     with tempfile.TemporaryDirectory() as tmp:
-        pipeline = _pipeline(Path(tmp), [Scene(scene_id=1, original_text="Texto.")])
+        pipeline = _pipeline(Path(tmp), Guion(scenes=_scenes(1)))
         pipeline.synthesizer.registry._factories[Engine.QWEN3] = lambda: BrokenEngine()
         pipeline.synthesizer.registry._instances.clear()
 
@@ -276,6 +226,17 @@ def test_pipeline_skips_export_when_a_scene_fails():
         assert report.failed_scenes
         assert report.exported == []
         assert not report.ok
+
+
+def test_pipeline_reuses_voices_that_already_exist():
+    with tempfile.TemporaryDirectory() as tmp:
+        guion = Guion(scenes=_scenes(1, 2))
+
+        first = _pipeline(Path(tmp), guion).execute()
+        second = _pipeline(Path(tmp), guion).execute()
+
+        assert first.synthesized == 2 and first.reused_voices == 0
+        assert second.synthesized == 0 and second.reused_voices == 2
 
 
 def _run_all():

@@ -1,31 +1,22 @@
 """
 llamacpp_client.py — Modelo de lenguaje embebido, sin servidor externo.
 
-Implementa el Protocol TextGenerator (app/domain/ports.py) cargando un archivo
-.gguf en el propio proceso con llama.cpp. Es la alternativa a Ollama: no hay
-nada que instalar como servicio, arrancar ni supervisar — si el .gguf está en
-disco y el paquete está instalado, funciona.
-
-La carga es diferida, igual que en los motores TTS: el modelo no toca la GPU
-hasta la primera generación, y unload() libera la VRAM para que después entre
-el motor de voz (RNF-04: un modelo grande a la vez).
+Carga un .gguf en el propio proceso. La carga es diferida, igual que en los
+motores TTS: no toca la GPU hasta la primera generación, y `unload()` libera la
+VRAM para que después entre el motor de voz (RNF-04: un modelo grande a la vez).
 """
 import gc
 from pathlib import Path
 
-from ..domain.ports import SceneAnalysisError
+from ..domain.ports import SceneAnalysisError, TruncatedResponseError
 from .logging_util import event, log, notify
 
-# Ventana de contexto. Tiene que cubrir el fragmento más grande que se manda
-# (analysis_chunk_chars / normalize_chunk_chars) más la respuesta: 8k tokens da
-# margen de sobra para los 6000 caracteres del análisis.
+# El valor real sale de config, compartido con el backend de Ollama (RF-19).
 _N_CTX = 8192
 _MAX_TOKENS = 4096
 
 
 class LlamaCppClient:
-    """Genera texto con un .gguf local vía llama_cpp.Llama."""
-
     def __init__(self, model_path: str | Path, n_ctx: int = _N_CTX,
                  n_gpu_layers: int = -1, max_tokens: int = _MAX_TOKENS):
         self.model_path   = str(model_path)
@@ -35,14 +26,18 @@ class LlamaCppClient:
         self._model  = None
         self._loaded = False
 
-    def generate(self, prompt: str, system: str, as_json: bool = True) -> str:
-        """
-        as_json=True fuerza que el modelo responda un JSON válido (análisis de
-        escenas). El normalizador pide Markdown, así que usa as_json=False.
-        """
+    def generate(self, prompt: str, system: str, as_json: bool = True,
+                 schema: dict | None = None) -> str:
+        """`schema` fuerza la forma, que es lo que impide la respuesta vacía
+        `{}` (BUG-A-04); `as_json` solo garantiza sintaxis."""
         try:
             self._load()
-            extra = {"response_format": {"type": "json_object"}} if as_json else {}
+            extra = {}
+            if as_json or schema:
+                formato = {"type": "json_object"}
+                if schema:
+                    formato["schema"] = schema
+                extra = {"response_format": formato}
             response = self._model.create_chat_completion(
                 messages=[
                     {"role": "system", "content": system},
@@ -57,10 +52,18 @@ class LlamaCppClient:
             raise SceneAnalysisError(
                 f"llama.cpp falló con {self.model_path}: {exc}") from exc
 
-        return response["choices"][0]["message"]["content"] or ""
+        choice = response["choices"][0]
+        if choice.get("finish_reason") == "length":
+            event("llamacpp.truncated", level="error",
+                  model=Path(self.model_path).name, tope=self.max_tokens)
+            raise TruncatedResponseError(
+                f"El modelo llegó al tope de {self.max_tokens} tokens de respuesta "
+                f"y quedó cortada a la mitad.")
+
+        return choice["message"]["content"] or ""
 
     def unload(self) -> None:
-        """Libera el modelo. La VRAM la administra llama.cpp, no torch."""
+        """La VRAM la administra llama.cpp, no torch."""
         if self._loaded:
             self._model  = None
             self._loaded = False

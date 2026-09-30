@@ -1,23 +1,11 @@
 """
-prosody.py — Corta el texto en segmentos y decide cuánto silencio va entre ellos (RF-13).
+prosody.py — Corta el texto en segmentos y les asigna su silencio (RF-13).
 
-Reparto de trabajo entre el modelo y nosotros:
-
-  - **El modelo ya pausa** en comas y puntos dentro de una misma llamada, y lo
-    hace mejor que un silencio pegado: entona la frase completa.
-  - **El modelo no puede saber** que terminó un párrafo, porque le entregamos un
-    párrafo por vez. Ahí el silencio hay que ponerlo nosotros, y es la mejora
-    que más se nota.
-
-De ahí los valores por defecto: silencio en los cortes de párrafo y en los
-puntos suspensivos (el beat dramático), y `sentence_ms`/`comma_ms` en 0 porque
-activarlos obliga a una llamada al modelo por frase o por cláusula — más lento y
-con peor entonación.
-
-`chunk_ms` es aparte: el silencio de un corte que no pidió la prosodia sino el
-límite de caracteres del motor. Sin él, dos trozos quedarían pegados de golpe.
-
-Módulo de dominio: texto puro, sin audio ni infraestructura.
+El modelo ya pausa en comas y puntos dentro de una misma llamada, y entona
+mejor la frase completa. Lo que no puede saber es que terminó un párrafo,
+porque le entregamos un párrafo por vez: ese silencio lo ponemos acá, y es la
+mejora que más se nota. Por eso `sentence_ms` y `comma_ms` vienen en 0 —
+activarlos cuesta una llamada al modelo por frase o por cláusula.
 """
 import re
 from dataclasses import dataclass
@@ -30,27 +18,58 @@ _CLAUSE_SPLIT    = re.compile(r"(?<=[,;])\s+")
 
 @dataclass(frozen=True)
 class PauseSettings:
-    """Silencio en milisegundos después de cada tipo de corte."""
-    paragraph_ms: int = 900   # fin de párrafo: el modelo no puede saberlo
-    ellipsis_ms:  int = 700   # beat dramático de los puntos suspensivos
-    chunk_ms:     int = 300   # corte forzado por el límite del motor
-    sentence_ms:  int = 0     # >0 parte por oración: más lento, peor entonación
-    comma_ms:     int = 0     # >0 parte por cláusula: bastante peor
-    max_chars:    int = 450   # límite práctico del motor por llamada
+    paragraph_ms: int = 900
+    ellipsis_ms:  int = 700
+    chunk_ms:     int = 300   # corte que impone el límite del motor, no la prosodia
+    sentence_ms:  int = 0
+    comma_ms:     int = 0
+    max_chars:    int = 450
 
 
 @dataclass(frozen=True)
 class Segment:
-    """Un trozo a sintetizar y el silencio que va inmediatamente después."""
     text:           str
     pause_after_ms: int
 
 
-def split_for_prosody(text: str, settings: PauseSettings) -> tuple[Segment, ...]:
+def split_for_prosody(text: str, settings: PauseSettings,
+                      forced_pauses: tuple[tuple[int, int], ...] = ()) -> tuple[Segment, ...]:
+    """Segmentos con su pausa. El último no lleva: el silencio del final lo
+    pone el export al concatenar escenas.
+
+    `forced_pauses` son `(offset en caracteres, ms)` que la narración pidió
+    explícitamente — hoy, los `[FX:codigo solo=N]`. Se corta ahí aunque no haya
+    fin de párrafo.
     """
-    Divide el texto en segmentos con su pausa. El último no lleva: el silencio
-    del final lo pone el export al concatenar escenas.
-    """
+    segments: list[Segment] = []
+
+    for block, forced_ms in _blocks(text, forced_pauses):
+        block_segments = _split_block(block, settings)
+        if block_segments and forced_ms > 0:
+            last = block_segments[-1]
+            block_segments[-1] = Segment(last.text, max(last.pause_after_ms, forced_ms))
+        segments.extend(block_segments)
+
+    return tuple(segments)
+
+
+def _blocks(text: str, forced_pauses: tuple[tuple[int, int], ...]
+            ) -> list[tuple[str, int]]:
+    if not forced_pauses:
+        return [(text, 0)]
+
+    blocks: list[tuple[str, int]] = []
+    start = 0
+    for offset, pause_ms in sorted(forced_pauses):
+        offset = max(start, min(offset, len(text)))
+        blocks.append((text[start:offset], pause_ms))
+        start = offset
+
+    blocks.append((text[start:], 0))
+    return [(block, pause) for block, pause in blocks if block.strip()]
+
+
+def _split_block(text: str, settings: PauseSettings) -> list[Segment]:
     paragraphs = [p for p in (p.strip() for p in _PARAGRAPH_SPLIT.split(text)) if p]
     segments: list[Segment] = []
 
@@ -65,17 +84,12 @@ def split_for_prosody(text: str, settings: PauseSettings) -> tuple[Segment, ...]
                 pause_after_ms=max(pause, closing) if is_last else pause,
             ))
 
-    return tuple(segments)
+    return segments
 
 
 def _prosodic_units(paragraph: str, settings: PauseSettings) -> list[tuple[str, int]]:
-    """
-    Trozos que la prosodia pide cortar, con la pausa de cada uno.
-
-    Los puntos suspensivos cortan siempre (son un beat que el autor escribió a
-    propósito y son raros, así que salen casi gratis). Frases y cláusulas solo si
-    se activan: ahí cada corte es una llamada más al modelo.
-    """
+    """Los puntos suspensivos cortan siempre —son un beat escrito a propósito y
+    son raros—; frases y cláusulas solo si se activan."""
     units: list[tuple[str, int]] = []
 
     for chunk in _split_keeping_pause(paragraph, _ELLIPSIS_SPLIT, settings.ellipsis_ms):
@@ -95,10 +109,8 @@ def _prosodic_units(paragraph: str, settings: PauseSettings) -> list[tuple[str, 
 
 def _split_keeping_pause(text: str, pattern: re.Pattern,
                          pause_ms: int) -> list[tuple[str, int]]:
-    """
-    Parte por `pattern` y le da `pause_ms` a cada trozo salvo al último, que
-    hereda la pausa de su contenedor. Con `pause_ms <= 0` no parte nada.
-    """
+    """Con `pause_ms <= 0` no parte nada. El último trozo hereda la pausa de su
+    contenedor."""
     stripped = text.strip()
     if pause_ms <= 0:
         return [(stripped, 0)]
@@ -122,16 +134,8 @@ def _split_clauses(sentence: str, sentence_pause: int,
 
 def _merge_to_limit(units: list[tuple[str, int]],
                     settings: PauseSettings) -> list[tuple[str, int]]:
-    """
-    Junta trozos para no llamar al modelo más veces que las necesarias, y corta
-    los que exceden `max_chars`.
-
-    **Solo agrupa trozos sin pausa propia**: si un trozo pide silencio, se
-    respeta como segmento aparte. Agrupar por encima de una pausa la haría
-    desaparecer, que es justo el bug que tenía la primera versión de esto.
-
-    Los cortes que impone el límite de caracteres llevan `chunk_ms`, no la pausa
-    de prosodia: no los pidió la narración sino el motor.
+    """Junta trozos para no llamar al modelo de más, pero **solo los que no
+    piden pausa propia**: agrupar por encima de una pausa la hace desaparecer.
     """
     merged: list[tuple[str, int]] = []
     current = ""
@@ -154,7 +158,7 @@ def _merge_to_limit(units: list[tuple[str, int]],
             flush(settings.chunk_ms)
 
         current = f"{current} {text}".strip()
-        if pause > 0:                  # este trozo pide silencio: cierra acá
+        if pause > 0:
             flush(pause)
 
     flush(0)
@@ -162,7 +166,6 @@ def _merge_to_limit(units: list[tuple[str, int]],
 
 
 def _hard_split(text: str, max_chars: int) -> list[str]:
-    """Última red: un párrafo u oración más largo que el límite se corta por palabra."""
     pieces: list[str] = []
     current = ""
     for word in text.split():

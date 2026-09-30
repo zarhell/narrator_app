@@ -1,29 +1,25 @@
 """
 local_tts.py — Motores TTS locales que implementan el Protocol TTSEngine.
 
-Cada motor:
-  - Recibe la config y el EmotionMapper por inyección (DIP).
-  - Cumple el contrato TTSEngine (synthesize/is_available/unload) (ISP).
-  - Devuelve SynthesisResult en vez de bool desnudo (clean code).
-  - Registra errores con el logger en vez de silenciarlos (clean code).
-
-Añadir un motor nuevo = crear una clase aquí + registrarla en el
+Añadir un motor nuevo = crear una clase acá + registrarla en el
 EngineRegistry. No se toca el Synthesizer (OCP).
 """
 import gc
+import importlib.util
+import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from .config       import AppConfig
+from .config       import AppConfig, pause_settings
 from ..domain.emotion_map  import EmotionMapper
 from ..domain.enums        import Engine
-from ..domain.fx_cues      import build_narration
-from ..domain.prosody      import PauseSettings, Segment, split_for_prosody
+from ..domain.fx_cues      import build_narration, forced_pauses
+from ..domain.prosody      import Segment, split_for_prosody
 from .logging_util import event, is_out_of_memory, log, notify
 from .voice_assembly import BreathSettings, assemble, load_breath
-from ..domain.scene_loader import Scene
+from ..domain.guion import Scene
 from ..domain.tts_protocol import SynthesisResult
 
 _OOM_HINT = ("VRAM insuficiente para cargar {engine}. Cerrá otras apps que usen la GPU, "
@@ -34,12 +30,22 @@ _OOM_HINT = ("VRAM insuficiente para cargar {engine}. Cerrá otras apps que usen
 
 def _to_mp3(wav_path: Path, mp3_path: Path) -> Path:
     """Convierte WAV a MP3 con ffmpeg. Lanza CalledProcessError si falla."""
+    tmp = mp3_path.with_suffix(".mp3.tmp")
     subprocess.run(
         ["ffmpeg", "-y", "-i", str(wav_path),
-         "-codec:a", "libmp3lame", "-qscale:a", "2", str(mp3_path)],
+         "-codec:a", "libmp3lame", "-qscale:a", "2", str(tmp)],
         check=True, capture_output=True,
     )
+    os.replace(tmp, mp3_path)
     return mp3_path
+
+
+def _export_voice(audio, output_path: Path) -> None:
+    """Entera o nada: el pipeline reutiliza el `.mp3` que ya existe, así que un
+    Ctrl-C mientras se escribía dejaría una escena truncada para siempre."""
+    tmp = output_path.with_suffix(".mp3.tmp")
+    audio.export(tmp, format="mp3")
+    os.replace(tmp, output_path)
 
 
 def resolve_device(device: str, gpu_id: int) -> str:
@@ -66,21 +72,18 @@ def _free_vram() -> None:
 
 
 def _build_text(scene: Scene) -> str:
-    """
-    Texto a sintetizar: intro ambiental + texto principal, sin los tags
-    [FX:codigo] — si no se quitaran, el narrador los leería en voz alta.
-    """
-    return build_narration(scene.ambient_intro_description, scene.original_text).text
+    """Sin los tags [FX:codigo]: si no, el narrador los leería en voz alta."""
+    return build_narration(scene.raw_text).text
 
 
-def _pause_settings(cfg: AppConfig, max_chars: int) -> PauseSettings:
-    return PauseSettings(
-        paragraph_ms=cfg.pause_paragraph_ms,
-        ellipsis_ms=cfg.pause_ellipsis_ms,
-        chunk_ms=cfg.pause_chunk_ms,
-        sentence_ms=cfg.pause_sentence_ms,
-        comma_ms=cfg.pause_comma_ms,
-        max_chars=max_chars,
+def _segments(scene: Scene, cfg: AppConfig, max_chars: int) -> tuple[Segment, ...]:
+    """Los trozos con su pausa, incluyendo el hueco que pide
+    `[FX:codigo solo=N]` para que el efecto suene sin voz encima."""
+    narration = build_narration(scene.raw_text)
+    return split_for_prosody(
+        narration.text,
+        pause_settings(cfg, max_chars),
+        forced_pauses(narration),
     )
 
 
@@ -88,13 +91,66 @@ def _breath(cfg: AppConfig) -> BreathSettings:
     return load_breath(cfg.breath_sample, cfg.breath_gain_db, cfg.breath_min_pause_ms)
 
 
-def _wav_to_audio_segment(wav, sample_rate: int):
-    """
-    Pasa la salida del motor (tensor/array de floats) a un AudioSegment.
+# ── Chequeo del par (audio de referencia, su transcripción) ───────────────────
 
-    Vía archivo temporal en vez de armar el PCM a mano: torchaudio ya sabe
-    escribir el WAV con el header correcto, y pydub ya sabe leerlo.
+# Medida sobre las escenas de este proyecto, la narración va a unos 14
+# caracteres por segundo. Fuera de esta franja el par no puede estar alineado.
+_REF_MIN_CHARS_PER_SEC = 8.0
+_REF_MAX_CHARS_PER_SEC = 22.0
+_REF_MIN_SECONDS = 6.0
+
+
+def check_voice_reference(audio_path: str, ref_text: str) -> list[str]:
+    """Avisos sobre la voz de referencia, antes de sintetizar nada.
+
+    Qwen3 clona en modo ICL: *continúa* el audio a partir de su transcripción.
+    Si el texto dice más de lo que el audio pronuncia, el modelo completa lo que
+    falta al principio de cada escena, con la voz perfecta y sin fallar nada.
+    Descubrirlo cuesta una sesión entera de GPU.
     """
+    if not audio_path:
+        return []
+
+    path = Path(audio_path)
+    if not path.exists():
+        return [f"No existe el audio de referencia: {path}"]
+
+    from pydub import AudioSegment
+    try:
+        seconds = len(AudioSegment.from_file(path)) / 1000
+    except Exception as exc:
+        return [f"No se pudo leer {path.name}: {type(exc).__name__}"]
+
+    avisos: list[str] = []
+    if seconds < _REF_MIN_SECONDS:
+        avisos.append(
+            f"{path.name} dura {seconds:.1f} s. Para clonar hacen falta 6–15 s: "
+            f"con menos, la voz sale menos parecida.")
+
+    chars = len(ref_text.strip())
+    if not chars:
+        return avisos
+
+    ritmo = chars / seconds
+    if ritmo > _REF_MAX_CHARS_PER_SEC:
+        avisos.append(
+            f"La transcripción tiene {chars} caracteres para {seconds:.1f} s de audio "
+            f"({ritmo:.0f} car/s, la narración va a ~14).\n"
+            f"El texto dice más de lo que se escucha, y el modelo va a leer lo que "
+            f"sobra al principio de cada escena.\n"
+            f"[dim]Dejá en qwen3_ref_text exactamente las palabras del .wav.[/dim]")
+    elif ritmo < _REF_MIN_CHARS_PER_SEC:
+        avisos.append(
+            f"La transcripción tiene {chars} caracteres para {seconds:.1f} s de audio "
+            f"({ritmo:.0f} car/s, la narración va a ~14): parece incompleta.\n"
+            f"[dim]Tiene que ser la transcripción exacta del .wav.[/dim]")
+
+    return avisos
+
+
+def _wav_to_audio_segment(wav, sample_rate: int):
+    """Vía archivo temporal en vez de armar el PCM a mano: torchaudio ya sabe
+    escribir el header correcto y pydub ya sabe leerlo."""
     import torch, torchaudio
     from pydub import AudioSegment
 
@@ -111,11 +167,8 @@ def _wav_to_audio_segment(wav, sample_rate: int):
 
 
 def _failure(exc: Exception, engine_name: str, scene: Scene) -> SynthesisResult:
-    """
-    Traduce una excepción de síntesis a SynthesisResult, distinguiendo el
-    caso de VRAM agotada (RNF-08): se emite como evento observable con
-    contexto y con un mensaje accionable, no como el error crudo de CUDA.
-    """
+    """La VRAM agotada sale como evento observable y mensaje accionable, no como
+    el error crudo de CUDA (RNF-08)."""
     if is_out_of_memory(exc):
         event("tts.oom", level="error", engine=engine_name, scene_id=scene.scene_id)
         return SynthesisResult.failure(_OOM_HINT.format(engine=engine_name), engine_name)
@@ -134,9 +187,19 @@ class _BaseEngine:
     def __init__(self, cfg: AppConfig, mapper: EmotionMapper):
         self.cfg     = cfg
         self.mapper  = mapper
-        self.device  = resolve_device(cfg.tts_device, cfg.tts_gpu_id)
+        self._device: str | None = None
         self._model  = None
         self._loaded = False
+
+    @property
+    def device(self) -> str:
+        """Resuelto la primera vez que se usa. En `__init__` costaba un
+        `import torch` por motor apenas se construía el registro, y en Windows
+        eso carga las DLL de CUDA: varios segundos con la consola congelada
+        antes de imprimir nada, solo para mirar si existe un archivo."""
+        if self._device is None:
+            self._device = resolve_device(self.cfg.tts_device, self.cfg.tts_gpu_id)
+        return self._device
 
     def unload(self) -> None:
         if self._loaded:
@@ -149,7 +212,7 @@ class _BaseEngine:
 # ── IndexTTS2 ─────────────────────────────────────────────────────────────────
 
 class IndexTTS2Engine(_BaseEngine):
-    """Emoción por vector de 8 floats. Repo: https://github.com/index-tts/index-tts."""
+    """Emoción por vector de 8 floats. https://github.com/index-tts/index-tts"""
     name = Engine.INDEXTTS2.value
 
     def _checkpoints_dir(self) -> Path:
@@ -186,19 +249,17 @@ class IndexTTS2Engine(_BaseEngine):
             self._load()
             params = self.mapper.get_indextts2(scene, scene.emotion_intensity)
             emo_alpha = min(1.0, max(0.0, scene.emotion_intensity))
-            segments = split_for_prosody(
-                _build_text(scene), _pause_settings(self.cfg, self.MAX_CHARS))
+            segments = _segments(scene, self.cfg, self.MAX_CHARS)
 
             parts = [(self._render(segment, ref_audio, params, emo_alpha),
                       segment.pause_after_ms)
                      for segment in segments]
-            assemble(parts, _breath(self.cfg)).export(output_path, format="mp3")
+            _export_voice(assemble(parts, _breath(self.cfg)), output_path)
             return SynthesisResult.success(output_path, self.name)
         except Exception as exc:
             return _failure(exc, self.name, scene)
 
     def _render(self, segment: Segment, ref_audio: str, params, emo_alpha: float):
-        """Sintetiza un segmento a un wav temporal y lo devuelve como AudioSegment."""
         from pydub import AudioSegment as PydubSegment
 
         tmp = Path(tempfile.mktemp(suffix=".wav"))
@@ -218,19 +279,19 @@ class IndexTTS2Engine(_BaseEngine):
 # ── Qwen3 TTS ─────────────────────────────────────────────────────────────────
 
 class Qwen3Engine(_BaseEngine):
-    """Clonación estable, narración larga. HF: Qwen/Qwen3-TTS-12Hz-1.7B-Base."""
+    """Clonación estable para narración larga."""
     name = Engine.QWEN3.value
     HF_MODEL_ID = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
 
     def is_available(self) -> bool:
+        """Hay modelo local, o el paquete instalado (se baja de HuggingFace).
+
+        Con `find_spec` y no `import`: importar qwen_tts arrastra torch, y el
+        chequeo de arranque llama a esto para los tres motores."""
         repo = Path(self.cfg.qwen3_repo)
         if repo.exists() and any(repo.iterdir()):
             return True
-        try:
-            import qwen_tts  # noqa: F401
-            return True
-        except ImportError:
-            return False
+        return importlib.util.find_spec("qwen_tts") is not None
 
     def _load(self) -> None:
         if self._loaded:
@@ -258,21 +319,18 @@ class Qwen3Engine(_BaseEngine):
             params = self.mapper.get_qwen3(scene, self.cfg.qwen3_seed)
             torch.manual_seed(params.seed)
 
-            # generate_voice_clone (modelo Base) no acepta instrucciones de
-            # texto como el modelo CustomVoice, así que params.voice_prompt
-            # no aplica aquí: la emoción ya viene dada por el ref_audio.
-            segments = split_for_prosody(
-                _build_text(scene), _pause_settings(self.cfg, self.MAX_CHARS))
+            # El modelo Base no acepta instrucciones de texto: params.voice_prompt
+            # no aplica, la emoción viene dada por el ref_audio.
+            segments = _segments(scene, self.cfg, self.MAX_CHARS)
 
             parts = [(self._render(segment), segment.pause_after_ms)
                      for segment in segments]
-            assemble(parts, _breath(self.cfg)).export(output_path, format="mp3")
+            _export_voice(assemble(parts, _breath(self.cfg)), output_path)
             return SynthesisResult.success(output_path, self.name)
         except Exception as exc:
             return _failure(exc, self.name, scene)
 
     def _render(self, segment: Segment):
-        """Sintetiza un segmento y lo devuelve como AudioSegment de pydub."""
         wav, sample_rate = self._model.generate_voice_clone(
             text=segment.text,
             language="Spanish",
@@ -285,13 +343,10 @@ class Qwen3Engine(_BaseEngine):
 # ── DIA ───────────────────────────────────────────────────────────────────────
 
 class DIAEngine(_BaseEngine):
-    """
-    Diálogos y no verbales. Repo: nari-labs/dia.
+    """Diálogos y no verbales (nari-labs/dia).
 
-    ⚠ Dia solo tiene soporte nativo de inglés (el workaround de audio de
-    referencia + transcripción romanizada no es fiable para narración larga
-    en español). Por eso está excluido de EngineRegistry.resolve() en modo
-    auto — solo se usa si el usuario fuerza tts_engine=dia manualmente.
+    Solo soporta inglés de forma nativa, así que está excluido de la selección
+    automática: se usa únicamente con tts_engine=dia.
     """
     name = Engine.DIA.value
 

@@ -1,17 +1,21 @@
 """
-normalizar.py — Prepara una transcripción cruda para el narrador.
+normalizar.py — Transcripción cruda → guion.json. El original nunca se toca.
 
-Toma el texto tal como salió de la sesión y, con Ollama, genera un archivo
-NUEVO dividido en capítulos y escenas, y enriquecido con descripción del
-escenario (clima, olores, sonidos). El original nunca se modifica.
+    python normalizar.py                                   usa normalize_input
+    python normalizar.py "context/text/sesion dnd 2.txt"   o la ruta directo
 
-    python normalizar.py                        usa normalize_input de config.json
-    python normalizar.py "context/text/sesion dnd 2.txt" o pasás la ruta directo
-
-El resultado queda en una carpeta de sessions/, lista para:
-    python narrator.py <nombre-de-la-sesion>
+Las rutas con espacios conviene entrecomillarlas, pero si te olvidás también
+funciona. El resultado queda en sessions/, listo para `python narrator.py`.
 """
 import sys
+
+# La consola de Windows suele venir en cp1252, y ahí `rich` revienta al escribir
+# un "→" del propio encabezado: un traceback antes de hacer nada.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8")
+    except (AttributeError, OSError, ValueError):
+        pass
 
 try:
     import rich  # noqa: F401
@@ -23,4 +27,4 @@ except ImportError:
 from app.interface.normalize_cli import run
 
 if __name__ == "__main__":
-    sys.exit(run(sys.argv[1] if len(sys.argv) > 1 else None))
+    sys.exit(run(sys.argv[1:]))

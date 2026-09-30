@@ -1,0 +1,13 @@
+La fogata iluminó los rostros preocupados de los aventureros, —Creo que están reuniendo algo, dijo Aliana, —Una fuente de poder, una especie de batería, algo relacionado con esas entidades, estoy segura de ello, pero todavía no entiendo para qué, Els permaneció pensativa, luego hizo la pregunta que llevaba varios minutos rondándole la cabeza, —¿Cómo podemos encontrar a la Orden?
+
+Aliana soltó una pequeña risa, cansada, amarga, —No tendrán que buscarla, la joven frunció el ceño, —¿Por qué?, la paladina sostuvo su mirada, —Porque ellos los encontrarán a ustedes, el silencio que siguió fue absoluto, las llamas continuaron consumiéndose lentamente, uno de los troncos se derrumbó sobre las brasas, las chispas ascendieron hacia el cielo nocturno
+
+Aliana observó el fuego durante unos segundos más, después tomó otro sorbo de Beso de Banshee, luego otro, y otro más, poco a poco sus párpados comenzaron a cerrarse, el cansancio terminó imponiéndose, la botella quedó apoyada junto a ella, y pocos minutos después la legendaria heroína de la Sociedad de la Niebla se había quedado dormida
+
+Los aventureros permanecieron alrededor de la fogata, en silencio al principio, procesando todo lo que acababan de escuchar, el espejo, las reliquias, Raedra, Xandar, la Orden, los brujos, la enfermedad, demasiadas preguntas, muy pocas respuestas, las teorías comenzaron a surgir poco a poco, las dudas, las sospechas, las conjeturas, pero ninguna explicación parecía suficiente
+
+Finalmente el cansancio venció también a los aventureros, uno tras otro fueron acomodándose cerca del fuego, por primera vez desde que habían llegado a este extraño mundo, durmieron en paz, sin monstruos, sin persecuciones, sin pesadillas, solo el sonido del viento entre los árboles, y el calor de una fogata que se apagaba lentamente
+
+Cuando los primeros rayos del sol comenzaron a aparecer en el horizonte, los estruendos los despertaron, pasos pesados, muchos pasos, metal chocando contra metal, voces, órdenes, Herken abrió los ojos primero, Airish se incorporó de inmediato, Zagiel llevó la mano a su espada, y Els observó a su alrededor, estaban rodeados, decenas de soldados con armaduras blancas formaban un círculo alrededor del campamento, las insignias de Neverwinter brillaban bajo la luz del amanecer
+
+Entonces las filas se abrieron, y una figura avanzó entre ellas, Airish la reconoció al instante, —Oh, no..., el noble elfo caminó directamente hacia ellos, con los brazos cruzados, y una expresión que dejaba claro que no estaba de buen humor, Lirian se detuvo frente a la fogata, observó a cada uno de los aventureros, luego arqueó una ceja, y preguntó, —¿Ya hicieron mi trabajo?

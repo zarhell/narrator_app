@@ -1,0 +1,710 @@
+{
+  "session": "sesion-dnd-1",
+  "source": "D:\\Projects\\narrator_app\\context\\text\\sesion dnd 1.txt",
+  "sounds": {
+    "amb_taberna": {
+      "channel": "ambient",
+      "file": "342_Tavern_Celebration.mp3",
+      "hint": "murmullo de taberna, jarras, fuego de hogar",
+      "min_duration_ms": 449000
+    },
+    "fx_puerta": {
+      "channel": "fx",
+      "file": "closing door.mp3",
+      "hint": "puerta pesada de madera cerrándose de golpe",
+      "min_duration_ms": 0
+    },
+    "amb_shadowfell": {
+      "channel": "ambient",
+      "file": "198_Shadowfell.mp3",
+      "hint": "silencio absoluto, niebla gris, viento frío y susurros lejanos",
+      "min_duration_ms": 311000
+    },
+    "fx_susurro": {
+      "channel": "fx",
+      "file": "murmur.mp3",
+      "hint": "susurro de voces indistintas, como un eco de conversaciones prohibidas",
+      "min_duration_ms": 0
+    },
+    "fx_nigromancia": {
+      "channel": "fx",
+      "file": "fx_nigromancia.mp3",
+      "hint": "susurro de almas, gemidos lejanos, y un crujido de huesos en la niebla",
+      "min_duration_ms": 0
+    },
+    "amb_calle_niebla": {
+      "channel": "ambient",
+      "file": "amb_calle_niebla.mp3",
+      "hint": "niebla densa, crujido de hierro oxidado, pasos pesados en el pavimento",
+      "min_duration_ms": 259000
+    },
+    "fx_raices": {
+      "channel": "fx",
+      "file": "fx_raices.mp3",
+      "hint": "raíces que emergen del suelo con un crujido húmedo",
+      "min_duration_ms": 0
+    },
+    "fx_latigo": {
+      "channel": "fx",
+      "file": "fx_látigo.mp3",
+      "hint": "látigo de espinas que silba en el aire",
+      "min_duration_ms": 0
+    },
+    "ost_batalla": {
+      "channel": "ost",
+      "file": "ost_batalla.mp3",
+      "hint": "batalla épica con percusión intensa y violín dramático",
+      "min_duration_ms": 0
+    },
+    "amb_niebla": {
+      "channel": "ambient",
+      "file": "amb_niebla.mp3",
+      "hint": "niebla densa, susurros lejanos, eco de pasos",
+      "min_duration_ms": 291000
+    },
+    "fx_espejo": {
+      "channel": "fx",
+      "file": "fx_espejo.mp3",
+      "hint": "vidrio quebrándose, luz rojiza que se expande",
+      "min_duration_ms": 0
+    },
+    "fx_celda": {
+      "channel": "fx",
+      "file": "fx_celda.mp3",
+      "hint": "ruido metálico de barrotes que se elevan, eco en un espacio vasto",
+      "min_duration_ms": 0
+    },
+    "amb_prision": {
+      "channel": "ambient",
+      "file": "amb_prision.mp3",
+      "hint": "eco de pasos sobre suelo de piedra, sonidos de celdas cerrándose y abriéndose, susurros distantes",
+      "min_duration_ms": 289000
+    },
+    "amb_fuego": {
+      "channel": "ambient",
+      "file": "154_Artists_Garret.mp3",
+      "hint": "fuego de hogar, leña ardiendo, llamas danzando",
+      "min_duration_ms": 269000
+    },
+    "fx_nieve": {
+      "channel": "fx",
+      "file": "dragon-studio-footsteps-in-the-snow-499652.mp3",
+      "hint": "nieve cayendo suavemente, suaves crujidos al caminar sobre ella",
+      "min_duration_ms": 0
+    },
+    "fx_espada": {
+      "channel": "fx",
+      "file": "freesound_gamestudio-rpg-sword-attack-combo-6-388919.mp3",
+      "hint": "espada de acero antiguo, brillando con luz cálida",
+      "min_duration_ms": 0
+    },
+    "fx_espada_solo": {
+      "channel": "fx",
+      "file": "dragon-studio-sword-slice-2-393845.mp3",
+      "hint": "espada de acero antiguo, brillando con luz cálida",
+      "min_duration_ms": 0
+    },
+    "fx_arbol": {
+      "channel": "fx",
+      "file": "tanweraman-tree-branch-break-2-329003.mp3",
+      "hint": "rama de árbol rota, madera partida, corteza astillada",
+      "min_duration_ms": 0
+    },
+    "amb_campamento": {
+      "channel": "ambient",
+      "file": "455_Harpers_Waypoint.mp3",
+      "hint": "fuego de campamento, murmullo de viento, leños crepitando",
+      "min_duration_ms": 247000
+    },
+    "fx_silencio": {
+      "channel": "fx",
+      "file": "freesound_community-male-breathing-84775.mp3",
+      "hint": "silencio tenso, respiraciones contenidas",
+      "min_duration_ms": 0
+    },
+    "amb_dos_monedas": {
+      "channel": "ambient",
+      "file": "342_Tavern_Celebration.mp3",
+      "hint": "la Taberna Dos Monedas en plena celebracion: jarras, risas, musica y chimenea",
+      "min_duration_ms": 0
+    },
+    "amb_mansion": {
+      "channel": "ambient",
+      "file": "224_Mansion_Night.mp3",
+      "hint": "sala de piedra de noche: ecos, corrientes de aire, pasos lejanos",
+      "min_duration_ms": 0
+    },
+    "amb_feria": {
+      "channel": "ambient",
+      "file": "163_Medieval_Fair.mp3",
+      "hint": "gentio de feria medieval, la taberna todavia llena antes de vaciarse",
+      "min_duration_ms": 0
+    },
+    "ost_airish": {
+      "channel": "ost",
+      "file": "Escapist (Instrumental).mp3",
+      "hint": "tema de Airish: el exilio y el viaje que empieza",
+      "min_duration_ms": 0
+    },
+    "ost_els": {
+      "channel": "ost",
+      "file": "The Last Faith - A Light In The Darkness.mp3",
+      "hint": "tema de Els: la deuda con la entidad, una luz en la oscuridad",
+      "min_duration_ms": 0
+    },
+    "ost_herken": {
+      "channel": "ost",
+      "file": "Gold Dragon Theme.mp3",
+      "hint": "tema de HerKen, el draconido dorado que no recuerda su nombre",
+      "min_duration_ms": 0
+    },
+    "ost_prisionero": {
+      "channel": "ost",
+      "file": "471_Prisoner_Transport.mp3",
+      "hint": "tension de interrogatorio: el ultimatum del mago",
+      "min_duration_ms": 0
+    },
+    "ost_zagiel": {
+      "channel": "ost",
+      "file": "RammHallelujahMed.mp3",
+      "hint": "tema de Zagiel: la jaula, la criatura y la llave negra",
+      "min_duration_ms": 0
+    },
+    "ost_shadowfell": {
+      "channel": "ost",
+      "file": "Nightwish - The Heart Asks Pleasure First (Instrumental).mp3",
+      "hint": "la caida a Shadowfell: piano melancolico sobre un mundo muerto",
+      "min_duration_ms": 0
+    },
+    "fx_monstruo": {
+      "channel": "fx",
+      "file": "freesound_community-monster-in-castle-88610.mp3",
+      "hint": "la criatura de la jaula: rugido gutural que pide ser liberada",
+      "min_duration_ms": 0
+    }
+  },
+  "scenes": [
+    {
+      "scene_id": 1,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO I — La Taberna Dos Monedas",
+      "title": "La llegada de Airish",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_dos_monedas",
+        "solo_ms": 4000
+      },
+      "ost": {
+        "cue": "ost_airish",
+        "solo_ms": 0
+      },
+      "text_file": "texto/escena-001.md"
+    },
+    {
+      "scene_id": 2,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO I — La Taberna Dos Monedas",
+      "title": "La Dama de la Brea Negra",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_dos_monedas",
+        "solo_ms": 0
+      },
+      "ost": {
+        "cue": "ost_els",
+        "solo_ms": 0
+      },
+      "text_file": "texto/escena-002.md"
+    },
+    {
+      "scene_id": 3,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO I — La Taberna Dos Monedas",
+      "title": "El Dracónido Olvidado",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_dos_monedas",
+        "solo_ms": 0
+      },
+      "ost": {
+        "cue": "ost_herken",
+        "solo_ms": 0
+      },
+      "text_file": "texto/escena-003.md"
+    },
+    {
+      "scene_id": 4,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO I — La Taberna Dos Monedas",
+      "title": "La Jaula",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_mansion",
+        "solo_ms": 0
+      },
+      "ost": {
+        "cue": "ost_prisionero",
+        "solo_ms": 0
+      },
+      "text_file": "texto/escena-004.md"
+    },
+    {
+      "scene_id": 5,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO I — La Taberna Dos Monedas",
+      "title": "El Caballero y la Jaula",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_mansion",
+        "solo_ms": 0
+      },
+      "ost": {
+        "cue": "ost_zagiel",
+        "solo_ms": 0
+      },
+      "text_file": "texto/escena-005.md"
+    },
+    {
+      "scene_id": 6,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO I — La Taberna Dos Monedas",
+      "title": "La Visión en la Jaula",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_mansion",
+        "solo_ms": 0
+      },
+      "ost": {
+        "cue": "ost_prisionero",
+        "solo_ms": 0
+      },
+      "text_file": "texto/escena-006.md"
+    },
+    {
+      "scene_id": 7,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO I — La Taberna Dos Monedas",
+      "title": "La Propuesta del Noble",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_feria",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-007.md"
+    },
+    {
+      "scene_id": 8,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO I — La Taberna Dos Monedas",
+      "title": "La Caída a Shadowfell",
+      "emotion": "peligro",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_shadowfell",
+        "solo_ms": 5000
+      },
+      "ost": {
+        "cue": "ost_shadowfell",
+        "solo_ms": 0
+      },
+      "text_file": "texto/escena-008.md"
+    },
+    {
+      "scene_id": 9,
+      "chapter": 2,
+      "chapter_title": "CAPÍTULO II — El Reflejo de las Sombras",
+      "title": "El Primer Susurro",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_shadowfell",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-009.md"
+    },
+    {
+      "scene_id": 10,
+      "chapter": 2,
+      "chapter_title": "CAPÍTULO II — El Reflejo de las Sombras",
+      "title": "La Figura en la Niebla",
+      "emotion": "tensión",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_shadowfell",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-010.md"
+    },
+    {
+      "scene_id": 11,
+      "chapter": 2,
+      "chapter_title": "CAPÍTULO II — El Reflejo de las Sombras",
+      "title": "La Búsqueda de la Verdad",
+      "emotion": "tensión",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_calle_niebla",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-011.md"
+    },
+    {
+      "scene_id": 12,
+      "chapter": 2,
+      "chapter_title": "CAPÍTULO II — El Reflejo de las Sombras",
+      "title": "El Látigo de la Venganza",
+      "emotion": "acción",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_calle_niebla",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-012.md"
+    },
+    {
+      "scene_id": 13,
+      "chapter": 2,
+      "chapter_title": "CAPÍTULO II — El Reflejo de las Sombras",
+      "title": "El Combate en la Calle",
+      "emotion": "acción",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_shadowfell",
+        "solo_ms": 3000
+      },
+      "ost": null,
+      "text_file": "texto/escena-013.md"
+    },
+    {
+      "scene_id": 14,
+      "chapter": 2,
+      "chapter_title": "CAPÍTULO II — El Reflejo de las Sombras",
+      "title": "El Combate en la Calle",
+      "emotion": "acción",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_calle_niebla",
+        "solo_ms": 2000
+      },
+      "ost": null,
+      "text_file": "texto/escena-014.md"
+    },
+    {
+      "scene_id": 15,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO III — El Tejedor de lo Imposible",
+      "title": "La Sustancia Morada",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_shadowfell",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-015.md"
+    },
+    {
+      "scene_id": 16,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO III — El Tejedor de lo Imposible",
+      "title": "La Tienda de los Imposibles",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_shadowfell",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-016.md"
+    },
+    {
+      "scene_id": 17,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO III — El Tejedor de lo Imposible",
+      "title": "El Espejo de las Runas",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_niebla",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-017.md"
+    },
+    {
+      "scene_id": 18,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO III — El Tejedor de lo Imposible",
+      "title": "El Reino de la Niebla",
+      "emotion": "peligro",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_niebla",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-018.md"
+    },
+    {
+      "scene_id": 19,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO III — El Tejedor de lo Imposible",
+      "title": "La Criatura de la Niebla",
+      "emotion": "peligro",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_niebla",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-019.md"
+    },
+    {
+      "scene_id": 20,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO III — El Tejedor de lo Imposible",
+      "title": "El Espejo de las Celdas",
+      "emotion": "peligro",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_prision",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-020.md"
+    },
+    {
+      "scene_id": 21,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO III — El Tejedor de lo Imposible",
+      "title": "La Resurrección del Guerrero Azul",
+      "emotion": "peligro",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_taberna",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-021.md"
+    },
+    {
+      "scene_id": 22,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO III — El Tejedor de lo Imposible",
+      "title": "La Destrucción y el Espejo",
+      "emotion": "tristeza",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_taberna",
+        "solo_ms": 2000
+      },
+      "ost": null,
+      "text_file": "texto/escena-022.md"
+    },
+    {
+      "scene_id": 23,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO III — El Tejedor de lo Imposible",
+      "title": "El Regalo y la Estatua",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_shadowfell",
+        "solo_ms": 3000
+      },
+      "ost": null,
+      "text_file": "texto/escena-023.md"
+    },
+    {
+      "scene_id": 24,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO III — El Tejedor de lo Imposible",
+      "title": "La Desaparición de la Tienda",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_niebla",
+        "solo_ms": 3000
+      },
+      "ost": null,
+      "text_file": "texto/escena-024.md"
+    },
+    {
+      "scene_id": 25,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO V — La Heroína de la Niebla",
+      "title": "Secretos junto al fuego",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_fuego",
+        "solo_ms": 3000
+      },
+      "ost": null,
+      "text_file": "texto/escena-025.md"
+    },
+    {
+      "scene_id": 26,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO V — La Heroína de la Niebla",
+      "title": "La Heroína y su Espada",
+      "emotion": "revelación",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_fuego",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-026.md"
+    },
+    {
+      "scene_id": 27,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO V — La Heroína de la Niebla",
+      "title": "La Celda Vacía",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_prision",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-027.md"
+    },
+    {
+      "scene_id": 28,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO V — La Heroína de la Niebla",
+      "title": "El Espejo y la Carga",
+      "emotion": "tensión",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_prision",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-028.md"
+    },
+    {
+      "scene_id": 29,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO V — La Heroína de la Niebla",
+      "title": "La Historia de Raedra",
+      "emotion": "tristeza",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_fuego",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-029.md"
+    },
+    {
+      "scene_id": 30,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO V — La Heroína de la Niebla",
+      "title": "El Pasado de Raedra",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_fuego",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-030.md"
+    },
+    {
+      "scene_id": 31,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO V — La Heroína de la Niebla",
+      "title": "El Regalo de Clint",
+      "emotion": "tristeza",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_campamento",
+        "solo_ms": 2000
+      },
+      "ost": null,
+      "text_file": "texto/escena-031.md"
+    },
+    {
+      "scene_id": 32,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO V — La Heroína de la Niebla",
+      "title": "El Silencio de la Batalla",
+      "emotion": "tristeza",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_fuego",
+        "solo_ms": 2000
+      },
+      "ost": null,
+      "text_file": "texto/escena-032.md"
+    },
+    {
+      "scene_id": 33,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO V — La Heroína de la Niebla",
+      "title": "El Silencio de la Batalla",
+      "emotion": "tristeza",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_prision",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-033.md"
+    },
+    {
+      "scene_id": 34,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO V — La Heroína de la Niebla",
+      "title": "Título corto de la escena",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_taberna",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-034.md"
+    },
+    {
+      "scene_id": 35,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO V — La Heroína de la Niebla",
+      "title": "La revelación de Aliana",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_taberna",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-035.md"
+    },
+    {
+      "scene_id": 36,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO V — La Heroína de la Niebla",
+      "title": "La revelación de Aliana",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": null,
+      "ost": null,
+      "text_file": "texto/escena-036.md"
+    }
+  ]
+}

@@ -1,26 +1,19 @@
-"""
-fx_resolver.py — Resuelve las cues de FX de una escena a archivos + instantes.
-
-Lo usa `ChapterExporter` para incrustar cada efecto en el mp3 final, en el
-punto del texto donde el usuario escribió su tag `[FX:codigo]`.
-"""
+"""fx_resolver.py — Cues de FX de una escena → archivos con su instante."""
 from pathlib import Path
 
 from ..domain.fx_cues import build_narration, estimate_cue_times
-from ..domain.scene_loader import Scene
+from ..domain.guion import Scene
 from .config import FX_DIR
 from .logging_util import event
 
 
 def resolve_fx_cues(scene: Scene, duration_ms: int) -> list[tuple[Path, int]]:
-    """
-    Devuelve [(archivo de FX, milisegundos desde el inicio)] para la escena.
+    """[(archivo de FX, milisegundos desde el inicio)].
 
-    Las cues cuyo código no está en `scene.fx_files`, o cuyo archivo no existe
-    en `sounds/fx/`, se descartan con un evento observable: un tag mal escrito
-    no debe romper la reproducción, pero tampoco desaparecer en silencio.
+    Un código sin `.mp3` asignado no rompe el export, pero tampoco desaparece
+    en silencio: se descarta con un evento observable.
     """
-    narration = build_narration(scene.ambient_intro_description, scene.original_text)
+    narration = build_narration(scene.raw_text)
     if not narration.cues:
         return []
 

@@ -1,6 +1,4 @@
-"""
-synthesize_chapter.py — Caso de uso: sintetizar la voz de un capítulo (RF-02/RF-05).
-"""
+"""synthesize_chapter.py — Caso de uso: sintetizar la voz de un capítulo (RF-02/RF-05)."""
 from typing import Callable, Optional
 
 from ...domain.ports import ChapterNotFoundError, SceneRepository

@@ -1,0 +1,716 @@
+{
+  "session": "sesion-dnd-2",
+  "source": "context\\text\\sesion dnd 2.txt",
+  "sounds": {
+    "amb_taberna": {
+      "channel": "ambient",
+      "file": null,
+      "hint": "murmullo de taberna, jarras, fuego de hogar"
+    },
+    "fx_puerta": {
+      "channel": "fx",
+      "file": null,
+      "hint": "puerta pesada de madera cerrándose de golpe"
+    },
+    "amb_ciudad": {
+      "channel": "ambient",
+      "file": null,
+      "hint": "ruido de ciudad, carruajes, conversaciones, gentes en las calles"
+    },
+    "fx_soldados": {
+      "channel": "fx",
+      "file": null,
+      "hint": "pasos de soldados, armaduras resonando"
+    },
+    "amb_coliseo": {
+      "channel": "ambient",
+      "file": null,
+      "hint": "murmullo de una multitud en un coliseo, ecos de gritos, aplausos y abucheos"
+    },
+    "fx_reja": {
+      "channel": "fx",
+      "file": null,
+      "hint": "reja de hierro pesada cerrándose con estruendo metálico"
+    },
+    "fx_barrera": {
+      "channel": "fx",
+      "file": null,
+      "hint": "susurros de magia, vibraciones en el aire, un eco sutil que resuena en el círculo de combate"
+    },
+    "fx_muneca": {
+      "channel": "fx",
+      "file": null,
+      "hint": "tintineo suave de metal, susurros de tela, un crujido leve al manipular la muñeca"
+    },
+    "ost_coliseo": {
+      "channel": "ost",
+      "file": null,
+      "hint": "música épica con percusión de tambores, flautas y cuerdas que crece en intensidad"
+    },
+    "fx_esferas": {
+      "channel": "fx",
+      "file": null,
+      "hint": "metal chocando contra el suelo, repique de pequeñas bolas"
+    },
+    "amb_estadio": {
+      "channel": "ambient",
+      "file": null,
+      "hint": "multitudes en un estadio, susurros de asombro, respiraciones contenidas"
+    },
+    "fx_suspiro": {
+      "channel": "fx",
+      "file": null,
+      "hint": "suspiro profundo, como si se liberara de un peso"
+    },
+    "fx_sollozo": {
+      "channel": "fx",
+      "file": null,
+      "hint": "sollozo sordo, ahogado, como si se contuviera de llorar"
+    },
+    "amb_arena": {
+      "channel": "ambient",
+      "file": null,
+      "hint": "multitudes, gritos de público, eco en grandes espacios"
+    },
+    "fx_arena": {
+      "channel": "fx",
+      "file": null,
+      "hint": "pasos resonando en el suelo de piedra"
+    },
+    "fx_piedra": {
+      "channel": "fx",
+      "file": null,
+      "hint": "piedra golpeando la cabeza de un clérigo"
+    },
+    "fx_raiz": {
+      "channel": "fx",
+      "file": null,
+      "hint": "crecimiento de raíces bajo el suelo, espinas brotando"
+    },
+    "amb_sala_marmol": {
+      "channel": "ambient",
+      "file": null,
+      "hint": "silencio absoluto, ecos lejanos de pasos suaves"
+    },
+    "fx_sangre": {
+      "channel": "fx",
+      "file": null,
+      "hint": "golpe de espada en carne, salpicadura de sangre"
+    },
+    "fx_coliseo": {
+      "channel": "fx",
+      "file": null,
+      "hint": "golpes de martillo, clérigos rezando, suaves ecos"
+    },
+    "fx_desgaste": {
+      "channel": "fx",
+      "file": null,
+      "hint": "venas hinchándose, pústulas estallando, el cuerpo desintegrándose con un sonido sordo y crujiente"
+    },
+    "amb_combate": {
+      "channel": "ambient",
+      "file": null,
+      "hint": "respiraciones entrecortadas, golpes lejanos, sonidos de magia"
+    },
+    "fx_impacto": {
+      "channel": "fx",
+      "file": null,
+      "hint": "golpe seco de un cuchillo contra metal"
+    },
+    "fx_magia": {
+      "channel": "fx",
+      "file": null,
+      "hint": "chispas mágicas, vibración en el aire"
+    }
+  },
+  "scenes": [
+    {
+      "scene_id": 1,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO 1 — Los Juegos del Sol de Neverwinter",
+      "title": "La confusión de la mañana",
+      "emotion": "tensión",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_taberna",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-001.md"
+    },
+    {
+      "scene_id": 2,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO 1 — Los Juegos del Sol de Neverwinter",
+      "title": "La oferta de Lirian",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_ciudad",
+        "solo_ms": 3000
+      },
+      "ost": null,
+      "text_file": "texto/escena-002.md"
+    },
+    {
+      "scene_id": 3,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO 1 — Los Juegos del Sol de Neverwinter",
+      "title": "El Coliseo de Neverwinter",
+      "emotion": "tensión",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-003.md"
+    },
+    {
+      "scene_id": 4,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO 1 — Los Juegos del Sol de Neverwinter",
+      "title": "La Muñeca Maldita",
+      "emotion": "tensión",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-004.md"
+    },
+    {
+      "scene_id": 5,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO 1 — Los Juegos del Sol de Neverwinter",
+      "title": "La Barrera Mágica",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-005.md"
+    },
+    {
+      "scene_id": 6,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO 1 — Los Juegos del Sol de Neverwinter",
+      "title": "La Muñeca de Trapo",
+      "emotion": "peligro",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 3000
+      },
+      "ost": null,
+      "text_file": "texto/escena-006.md"
+    },
+    {
+      "scene_id": 7,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO 1 — Los Juegos del Sol de Neverwinter",
+      "title": "La Magia En La Arena",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 0
+      },
+      "ost": {
+        "cue": "ost_coliseo",
+        "solo_ms": 0
+      },
+      "text_file": "texto/escena-007.md"
+    },
+    {
+      "scene_id": 8,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO 1 — Los Juegos del Sol de Neverwinter",
+      "title": "El Poder De La Sangre",
+      "emotion": "peligro",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 2000
+      },
+      "ost": {
+        "cue": "ost_coliseo",
+        "solo_ms": 0
+      },
+      "text_file": "texto/escena-008.md"
+    },
+    {
+      "scene_id": 9,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO 1 — Los Juegos del Sol de Neverwinter",
+      "title": "El Pacto de la Verdad",
+      "emotion": "tensión",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 2000
+      },
+      "ost": null,
+      "text_file": "texto/escena-009.md"
+    },
+    {
+      "scene_id": 10,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO 1 — Los Juegos del Sol de Neverwinter",
+      "title": "La Revelación de Louis",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-010.md"
+    },
+    {
+      "scene_id": 11,
+      "chapter": 1,
+      "chapter_title": "CAPÍTULO 1 — Los Juegos del Sol de Neverwinter",
+      "title": "El Pacto Sellado",
+      "emotion": "acción",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-011.md"
+    },
+    {
+      "scene_id": 12,
+      "chapter": 2,
+      "chapter_title": "CAPÍTULO 2 — La Lucha Comienza",
+      "title": "La Lucha Comienza",
+      "emotion": "acción",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-012.md"
+    },
+    {
+      "scene_id": 13,
+      "chapter": 2,
+      "chapter_title": "CAPÍTULO 2 — La Lucha Comienza",
+      "title": "El Pacto y la Revelación",
+      "emotion": "tensión",
+      "emotion_intensity": 1.0,
+      "ambient": null,
+      "ost": null,
+      "text_file": "texto/escena-013.md"
+    },
+    {
+      "scene_id": 14,
+      "chapter": 2,
+      "chapter_title": "CAPÍTULO 2 — La Lucha Comienza",
+      "title": "La Confesión Final",
+      "emotion": "revelación",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 2000
+      },
+      "ost": null,
+      "text_file": "texto/escena-014.md"
+    },
+    {
+      "scene_id": 15,
+      "chapter": 2,
+      "chapter_title": "CAPÍTULO 2 — La Lucha Comienza",
+      "title": "La Revelación en el Estadio",
+      "emotion": "revelación",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_estadio",
+        "solo_ms": 2000
+      },
+      "ost": null,
+      "text_file": "texto/escena-015.md"
+    },
+    {
+      "scene_id": 16,
+      "chapter": 2,
+      "chapter_title": "CAPÍTULO 2 — La Lucha Comienza",
+      "title": "La Revelación en el Estadio",
+      "emotion": "revelación",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_estadio",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-016.md"
+    },
+    {
+      "scene_id": 17,
+      "chapter": 2,
+      "chapter_title": "CAPÍTULO 2 — La Lucha Comienza",
+      "title": "La Revelación en la Arena",
+      "emotion": "tensión",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_arena",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-017.md"
+    },
+    {
+      "scene_id": 18,
+      "chapter": 2,
+      "chapter_title": "CAPÍTULO 2 — La Lucha Comienza",
+      "title": "La Intervención de los Aliados",
+      "emotion": "acción",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_arena",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-018.md"
+    },
+    {
+      "scene_id": 19,
+      "chapter": 2,
+      "chapter_title": "CAPÍTULO 2 — La Lucha Comienza",
+      "title": "La Visión de la Diosa",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_sala_marmol",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-019.md"
+    },
+    {
+      "scene_id": 20,
+      "chapter": 2,
+      "chapter_title": "CAPÍTULO 2 — La Lucha Comienza",
+      "title": "La Visión de la Diosa",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 5000
+      },
+      "ost": null,
+      "text_file": "texto/escena-020.md"
+    },
+    {
+      "scene_id": 21,
+      "chapter": 2,
+      "chapter_title": "CAPÍTULO 2 — La Lucha Comienza",
+      "title": "El Pacto de la Verdad",
+      "emotion": "tensión",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_arena",
+        "solo_ms": 3000
+      },
+      "ost": {
+        "cue": "ost_coliseo",
+        "solo_ms": 0
+      },
+      "text_file": "texto/escena-021.md"
+    },
+    {
+      "scene_id": 22,
+      "chapter": 2,
+      "chapter_title": "CAPÍTULO 2 — La Lucha Comienza",
+      "title": "La Verdad Oculta",
+      "emotion": "tensión",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 2000
+      },
+      "ost": null,
+      "text_file": "texto/escena-022.md"
+    },
+    {
+      "scene_id": 23,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO 3 — El Poder del Pacto",
+      "title": "El Poder del Pacto",
+      "emotion": "peligro",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-023.md"
+    },
+    {
+      "scene_id": 24,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO 3 — El Poder del Pacto",
+      "title": "La Ejecución",
+      "emotion": "acción",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-024.md"
+    },
+    {
+      "scene_id": 25,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO 3 — El Poder del Pacto",
+      "title": "El Último Suspiro",
+      "emotion": "tristeza",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-025.md"
+    },
+    {
+      "scene_id": 26,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO 3 — El Poder del Pacto",
+      "title": "El Combate Final",
+      "emotion": "acción",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-026.md"
+    },
+    {
+      "scene_id": 27,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO 3 — El Poder del Pacto",
+      "title": "La Ilusión del Niño",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_arena",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-027.md"
+    },
+    {
+      "scene_id": 28,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO 3 — El Poder del Pacto",
+      "title": "La Risa del Mago",
+      "emotion": "acción",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_arena",
+        "solo_ms": 2000
+      },
+      "ost": null,
+      "text_file": "texto/escena-028.md"
+    },
+    {
+      "scene_id": 29,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO 3 — El Poder del Pacto",
+      "title": "El Combate en el Coliseo",
+      "emotion": "acción",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 2000
+      },
+      "ost": null,
+      "text_file": "texto/escena-029.md"
+    },
+    {
+      "scene_id": 30,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO 3 — El Poder del Pacto",
+      "title": "El Pacto de la Verdad",
+      "emotion": "misterio",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 2000
+      },
+      "ost": null,
+      "text_file": "texto/escena-030.md"
+    },
+    {
+      "scene_id": 31,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO 3 — El Poder del Pacto",
+      "title": "La niebla de la batalla",
+      "emotion": "tensión",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 2000
+      },
+      "ost": {
+        "cue": "ost_coliseo",
+        "solo_ms": 0
+      },
+      "text_file": "texto/escena-031.md"
+    },
+    {
+      "scene_id": 32,
+      "chapter": 3,
+      "chapter_title": "CAPÍTULO 3 — El Poder del Pacto",
+      "title": "La batalla de la invisibilidad",
+      "emotion": "tensión",
+      "emotion_intensity": 1.0,
+      "ambient": null,
+      "ost": null,
+      "text_file": "texto/escena-032.md"
+    },
+    {
+      "scene_id": 33,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO 4 — La verdad revelada",
+      "title": "La verdad revelada",
+      "emotion": "revelación",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_arena",
+        "solo_ms": 2000
+      },
+      "ost": null,
+      "text_file": "texto/escena-033.md"
+    },
+    {
+      "scene_id": 34,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO 4 — La verdad revelada",
+      "title": "La caída de Crowin",
+      "emotion": "peligro",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_arena",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-034.md"
+    },
+    {
+      "scene_id": 35,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO 4 — La verdad revelada",
+      "title": "La caída de Crowin",
+      "emotion": "tristeza",
+      "emotion_intensity": 1.0,
+      "ambient": null,
+      "ost": null,
+      "text_file": "texto/escena-035.md"
+    },
+    {
+      "scene_id": 36,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO 4 — La verdad revelada",
+      "title": "El arte de la explosión",
+      "emotion": "tensión",
+      "emotion_intensity": 1.0,
+      "ambient": null,
+      "ost": null,
+      "text_file": "texto/escena-036.md"
+    },
+    {
+      "scene_id": 37,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO 4 — La verdad revelada",
+      "title": "La nube venenosa",
+      "emotion": "peligro",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-037.md"
+    },
+    {
+      "scene_id": 38,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO 4 — La verdad revelada",
+      "title": "La ilusión de la muñeca",
+      "emotion": "tensión",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_combate",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-038.md"
+    },
+    {
+      "scene_id": 39,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO 4 — La verdad revelada",
+      "title": "La batalla en la arena",
+      "emotion": "acción",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 2000
+      },
+      "ost": null,
+      "text_file": "texto/escena-039.md"
+    },
+    {
+      "scene_id": 40,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO 4 — La verdad revelada",
+      "title": "La caída de Tak",
+      "emotion": "tristeza",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 2000
+      },
+      "ost": null,
+      "text_file": "texto/escena-040.md"
+    },
+    {
+      "scene_id": 41,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO 4 — La verdad revelada",
+      "title": "La reina y la druida",
+      "emotion": "tensión",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 4000
+      },
+      "ost": null,
+      "text_file": "texto/escena-041.md"
+    },
+    {
+      "scene_id": 42,
+      "chapter": 4,
+      "chapter_title": "CAPÍTULO 4 — La verdad revelada",
+      "title": "El golpe de la reina",
+      "emotion": "peligro",
+      "emotion_intensity": 1.0,
+      "ambient": {
+        "cue": "amb_coliseo",
+        "solo_ms": 0
+      },
+      "ost": null,
+      "text_file": "texto/escena-042.md"
+    }
+  ]
+}

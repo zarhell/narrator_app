@@ -1,20 +1,17 @@
 """
-emotion_map.py — Mapeo de emociones de escena a parámetros de cada motor TTS.
+emotion_map.py — Emoción de la escena → parámetros de cada motor TTS.
 
-Toda la traducción emoción → sliders/prompt/temperatura vive en _EMOTION_TABLE:
-agregar una emoción es agregarle una fila, sin tocar los motores.
+Toda la traducción vive en `_EMOTION_TABLE`: agregar una emoción es agregar una
+fila, sin tocar los motores.
 """
 from dataclasses import dataclass
 
 from .enums        import Emotion, STRONG_EMOTIONS
-from .scene_loader import Scene
+from .guion import Scene
 
-
-# ── Parámetros por motor ──────────────────────────────────────────────────────
 
 @dataclass
 class IndexTTS2Params:
-    """Sliders de emoción de IndexTTS2 (0.0 – 1.0 cada uno)."""
     happy:   float = 0.0
     sad:     float = 0.0
     angry:   float = 0.0
@@ -22,15 +19,12 @@ class IndexTTS2Params:
     disgust: float = 0.0
     neutral: float = 1.0
     speed:   float = 1.0
-    pitch:   float = 0.0    # semitones, -6 a +6
+    pitch:   float = 0.0    # semitonos, -6 a +6
 
     def to_emo_vector(self) -> list[float]:
-        """
-        Orden fijo que espera IndexTTS2.infer(emo_vector=...):
+        """Orden fijo que espera IndexTTS2.infer():
         [happy, angry, sad, afraid, disgusted, melancholic, surprised, calm].
-        No modelamos melancholic/surprised (sin equivalente en _EMOTION_TABLE)
-        y mapeamos "neutral" al slot "calm", que es su análogo más cercano.
-        """
+        No modelamos melancholic/surprised, y "neutral" va al slot "calm"."""
         return [self.happy, self.angry, self.sad, self.fearful,
                 self.disgust, 0.0, 0.0, self.neutral]
 
@@ -49,9 +43,7 @@ class DIAParams:
     cfg_scale:   float = 3.0
 
 
-# ── Tabla de mapeo principal ──────────────────────────────────────────────────
 # Emotion → (IndexTTS2Params, Qwen3 voice_prompt, DIA temperature)
-
 _EMOTION_TABLE: dict[Emotion, tuple[IndexTTS2Params, str, float]] = {
     Emotion.TENSION: (
         IndexTTS2Params(fearful=0.5, neutral=0.5, speed=0.95, pitch=-1.0),
@@ -106,7 +98,6 @@ _DEFAULT_ENTRY = (
     0.72,
 )
 
-# Reglas de inyección de etiquetas no verbales por emoción (DIA)
 _DIA_TAG_RULES: dict[Emotion, list[str]] = {
     Emotion.TRISTEZA: ["[sighs]", "[sniff]"],
     Emotion.TENSION:  ["[gasps]"],
@@ -116,8 +107,6 @@ _DIA_TAG_RULES: dict[Emotion, list[str]] = {
 
 
 class EmotionMapper:
-    """Convierte una Scene en parámetros concretos para cada motor TTS."""
-
     def _entry(self, scene: Scene) -> tuple[IndexTTS2Params, str, float]:
         emotion = Emotion.from_str(scene.emotion)
         return _EMOTION_TABLE.get(emotion, _DEFAULT_ENTRY)
@@ -151,7 +140,6 @@ class EmotionMapper:
         return DIAParams(temperature=temperature)
 
     def inject_dia_tags(self, text: str, scene: Scene) -> str:
-        """Inserta etiquetas no verbales según la emoción de la escena."""
         emotion = Emotion.from_str(scene.emotion)
         tags    = _DIA_TAG_RULES.get(emotion, [])
 
@@ -168,7 +156,7 @@ class EmotionMapper:
         return text
 
     def has_dialogue(self, scene: Scene) -> bool:
-        text = scene.original_text or ""
+        text = scene.narrated_text
         return "—" in text or text.count('"') >= 2 or text.count("«") >= 1
 
     def is_strong_emotion(self, scene: Scene) -> bool:

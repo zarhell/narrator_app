@@ -1,13 +1,9 @@
 """
-voice_assembly.py — Une los segmentos de voz con sus pausas y respiraciones (RF-13).
+voice_assembly.py — Une los segmentos de voz con sus pausas (RF-13).
 
-Los motores TTS generan un audio por segmento; acá se pegan con el silencio que
-`prosody.split_for_prosody()` decidió para cada corte. Si hay sample de
-respiración configurado, las pausas largas dejan de ser silencio digital y se
-escucha al narrador tomar aire.
-
-Se usa pydub (ya es dependencia del export) en vez de torch, así el ensamblado
-se puede testear sin cargar el modelo ni la GPU.
+Los motores generan un audio por segmento; acá se pegan con el silencio que
+decidió `prosody.split_for_prosody()`. Con un sample de respiración, las pausas
+largas dejan de ser silencio digital.
 """
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,16 +14,15 @@ from pydub.silence import detect_leading_silence
 
 from .logging_util import event
 
-# El motor deja silencio propio al principio y al final de cada segmento. Si no
-# se recorta, la pausa configurada se suma a ese silencio y sale del doble de
-# larga (medido: 900 ms configurados → 1396 ms reales).
+# El motor deja silencio propio en los bordes de cada segmento. Sin recortarlo,
+# la pausa sale del doble: medido, 900 ms configurados daban 1396 ms reales.
 _EDGE_SILENCE_THRESHOLD_DB = -45.0
 _EDGE_KEEP_MS = 30            # margen para no comerse el ataque de la voz
 
 
 @dataclass(frozen=True)
 class BreathSettings:
-    """Cómo suena la respiración en las pausas. `sample=None` = silencio puro."""
+    """`sample=None` = las pausas son silencio puro."""
     sample:         Optional[AudioSegment] = None
     min_pause_ms:   int = 700
     gain_db:        float = -6.0
@@ -57,13 +52,7 @@ def load_breath(path: str | Path | None, gain_db: float = -6.0,
 def assemble(parts: list[tuple[AudioSegment, int]],
              breath: Optional[BreathSettings] = None,
              trim_edges: bool = True) -> AudioSegment:
-    """
-    parts: [(audio del segmento, milisegundos de pausa que van después)].
-
-    `trim_edges` recorta el silencio que el motor deja en los bordes de cada
-    segmento, para que la pausa resultante sea la configurada y no la suma de
-    las dos.
-    """
+    """parts: [(audio del segmento, milisegundos de pausa que van después)]."""
     if not parts:
         return AudioSegment.silent(duration=0)
 
@@ -80,7 +69,6 @@ def assemble(parts: list[tuple[AudioSegment, int]],
 
 
 def trim_silence(audio: AudioSegment) -> AudioSegment:
-    """Quita el silencio de los bordes, dejando un margen para el ataque de la voz."""
     threshold = _EDGE_SILENCE_THRESHOLD_DB
     leading = detect_leading_silence(audio, silence_threshold=threshold)
     trailing = detect_leading_silence(audio.reverse(), silence_threshold=threshold)
@@ -93,10 +81,8 @@ def trim_silence(audio: AudioSegment) -> AudioSegment:
 
 
 def _gap(pause_ms: int, breath: BreathSettings) -> AudioSegment:
-    """
-    El hueco entre segmentos. En pausas largas la respiración va **al final**,
-    justo antes de la frase siguiente: es donde uno toma aire de verdad.
-    """
+    """La respiración va al **final** del hueco, justo antes de la frase
+    siguiente: es donde uno toma aire de verdad. No alarga la pausa."""
     if breath.sample is None or pause_ms < breath.min_pause_ms:
         return AudioSegment.silent(duration=pause_ms)
 

@@ -1,36 +1,42 @@
-"""
-ports.py — Contratos (Protocol) entre la aplicación y la infraestructura.
-
-La capa de aplicación (app/application/use_cases/) depende solo de estas abstracciones,
-nunca de las implementaciones concretas (DIP). Cada Protocol es intencionalmente
-mínimo (ISP): expone solo lo que sus consumidores necesitan.
-"""
+"""ports.py — Contratos (Protocol) entre la aplicación y la infraestructura."""
 from pathlib import Path
 from typing import Callable, Optional, Protocol, runtime_checkable
 
-from .scene_loader import Chapter, Scene
+from .guion import Chapter, Guion, Scene
+from .prosody import PauseSettings
 
 ProgressCallback = Callable[[int, int, str], None]
 
 
 class SceneAnalysisError(Exception):
-    """Error de dominio: el análisis de escenas no pudo completarse."""
+    """El modelo no pudo producir un guion utilizable."""
+
+
+class TruncatedResponseError(SceneAnalysisError):
+    """La respuesta salió cortada por falta de tokens.
+
+    Se arregla al revés que un JSON malformado: el modelo no falló, escribió de
+    más para el presupuesto dado. Mover `llm_num_predict` o
+    `normalize_chunk_chars`, no cambiar de modelo.
+    """
 
 
 class ChapterNotFoundError(Exception):
-    """No existe un capítulo con ese número en scene_map.json."""
+    """No existe un capítulo con ese número en el guion."""
+
+
+class SceneNotFoundError(Exception):
+    """No existe una escena con ese `scene_id` en el guion."""
 
 
 @runtime_checkable
 class SceneRepository(Protocol):
-    """Acceso a scene_map.json — fuente única de verdad (RF-06)."""
-
     scenes:   list[Scene]
     chapters: list[Chapter]
 
     def load(self) -> bool: ...
 
-    def save(self, scenes: list[Scene]) -> None: ...
+    def save(self, guion: Guion) -> None: ...
 
     def get_chapter(self, number: int) -> Optional[Chapter]: ...
 
@@ -38,31 +44,45 @@ class SceneRepository(Protocol):
 
     def missing_audio_references(self) -> list[str]: ...
 
+    def annotate_sound_durations(self, settings: PauseSettings,
+                                 chars_per_second: float) -> list[str]: ...
+
 
 @runtime_checkable
-class SceneAnalyzer(Protocol):
-    """Genera la metadata de escena a partir de una transcripción (RF-01)."""
-
-    def analyze(self, text: str, on_progress: Optional[ProgressCallback] = None) -> list[Scene]: ...
+class TranscriptNormalizer(Protocol):
+    def normalize(self, text: str,
+                  on_progress: Optional[Callable[[int, int], None]] = None): ...
 
 
 @runtime_checkable
 class ChapterExporterPort(Protocol):
-    """Exporta un capítulo a un archivo navegable (RF-07)."""
-
     def export(self, chapter: Chapter) -> Path: ...
 
 
 @runtime_checkable
-class TextGenerator(Protocol):
-    """Generación de texto con un modelo de lenguaje local, sea cual sea el backend.
+class ScenePreviewPort(Protocol):
+    """Mezclar una escena suelta, para el ciclo corto de `--escena`.
 
-    Neutral respecto de cómo corre el modelo: un servidor Ollama por HTTP o un
-    .gguf cargado en proceso con llama.cpp cumplen el mismo contrato, así que
-    el analizador y el normalizador no saben cuál tienen enfrente.
-
-    `as_json` fuerza una respuesta JSON válida (análisis de escenas); en False
-    devuelve texto libre (normalización a Markdown).
+    Aparte de `ChapterExporterPort` y no un método más suyo (ISP): quien exporta
+    capítulos no necesita esto, y el caso de uso del preview no necesita saber
+    exportar capítulos. Que hoy los cumpla la misma clase es un detalle de
+    infraestructura.
     """
 
-    def generate(self, prompt: str, system: str, as_json: bool = True) -> str: ...
+    def export_scene(self, scene: Scene) -> Path: ...
+
+    def scene_sounds(self, scene: Scene) -> tuple[str, ...]: ...
+
+
+@runtime_checkable
+class TextGenerator(Protocol):
+    """Generación de texto, sea Ollama por HTTP o un .gguf cargado en proceso.
+
+    `schema` restringe la forma de la respuesta, no solo su sintaxis: con JSON
+    libre el modelo devuelve `{}` en 2 de cada 5 llamadas (BUG-A-04), y un
+    esquema con `required` vuelve esa salida inalcanzable. Cada backend lo
+    traduce a lo suyo (`format` en Ollama, `response_format` en llama.cpp).
+    """
+
+    def generate(self, prompt: str, system: str, as_json: bool = True,
+                 schema: Optional[dict] = None) -> str: ...

@@ -1,13 +1,8 @@
 """
-engine_registry.py — Registro de motores TTS.
+engine_registry.py — Crea, cachea y selecciona motores TTS bajo demanda.
 
-Registro basado en datos, no cadenas if/elif: añadir un motor nuevo es
-registrar una factory aquí; el Synthesizer no cambia (OCP + DIP).
-
-Responsabilidades:
-  - Instanciación lazy de cada motor (se crea al primer uso).
-  - Swap de VRAM: descarga el motor activo antes de cargar otro.
-  - Selección automática (modo auto) según reglas declarativas.
+Registro basado en datos, no cadenas if/elif: añadir un motor es registrar una
+factory acá; el Synthesizer no cambia (OCP + DIP).
 """
 from typing import Callable, Optional
 
@@ -16,19 +11,16 @@ from ..domain.emotion_map  import EmotionMapper
 from ..domain.enums        import Engine
 from .local_tts    import IndexTTS2Engine, Qwen3Engine, DIAEngine
 from .logging_util import notify
-from ..domain.scene_loader import Scene
+from ..domain.guion import Scene
 from ..domain.tts_protocol import TTSEngine
 
 
 class EngineRegistry:
-    """Crea, cachea y selecciona motores TTS bajo demanda."""
-
     def __init__(self, cfg: AppConfig, mapper: Optional[EmotionMapper] = None):
         self.cfg    = cfg
         self.mapper = mapper or EmotionMapper()
 
-        # Factories: Engine → callable que construye el motor.
-        # Registrar un motor nuevo = añadir una línea aquí (OCP).
+        # Registrar un motor nuevo = añadir una línea acá (OCP).
         self._factories: dict[Engine, Callable[[], TTSEngine]] = {
             Engine.INDEXTTS2: lambda: IndexTTS2Engine(self.cfg, self.mapper),
             Engine.QWEN3:     lambda: Qwen3Engine(self.cfg, self.mapper),
@@ -41,7 +33,6 @@ class EngineRegistry:
     # ── Acceso a motores ──────────────────────────────────────────────────────
 
     def get(self, engine: Engine) -> Optional[TTSEngine]:
-        """Devuelve la instancia del motor, creándola si hace falta."""
         if engine not in self._factories:
             return None
         if engine not in self._instances:
@@ -49,15 +40,17 @@ class EngineRegistry:
         return self._instances[engine]
 
     def availability(self) -> dict[Engine, bool]:
-        """Estado de disponibilidad de cada motor registrado."""
         return {eng: self.get(eng).is_available() for eng in self._factories}
 
-    # ── Selección automática (datos, no if/elif encadenados) ─────────────────
+    # ── Selección automática ─────────────────────────────────────────────────
 
     def resolve(self, scene: Scene) -> Engine:
-        """
-        Determina qué motor usar para una escena.
-        Respeta la config manual; en 'auto' aplica reglas declarativas.
+        """Respeta la config manual; en 'auto' aplica reglas declarativas.
+
+        DIA no tiene soporte nativo de español, así que nunca se elige acá.
+        Emoción fuerte o diálogo van a IndexTTS2 (validado en español); el resto
+        de la narración, a Qwen3. Sin motor local no hay fallback de nube
+        (RF-05): Engine.NONE.
         """
         configured = self.cfg.engine
         if configured is not Engine.AUTO:
@@ -65,11 +58,6 @@ class EngineRegistry:
 
         avail = self.availability()
 
-        # DIA no tiene soporte nativo de español, así que nunca se elige en
-        # modo auto (queda disponible solo por selección manual). Emoción
-        # fuerte o diálogo van a IndexTTS2 (validado en español); el resto
-        # de la narración va a Qwen3-TTS. Sin motor local disponible, no hay
-        # fallback de nube (Azure removido, RF-05): Engine.NONE.
         rules: list[tuple[bool, Engine]] = [
             (self.mapper.is_strong_emotion(scene) and avail[Engine.INDEXTTS2], Engine.INDEXTTS2),
             (self.mapper.has_dialogue(scene) and avail[Engine.INDEXTTS2],      Engine.INDEXTTS2),
@@ -83,10 +71,8 @@ class EngineRegistry:
     # ── Swap de VRAM ──────────────────────────────────────────────────────────
 
     def activate(self, engine: Engine) -> Optional[TTSEngine]:
-        """
-        Marca un motor como activo, descargando el anterior de VRAM.
-        Evita OOM en GPUs con poca memoria.
-        """
+        """Descarga el motor anterior antes de cargar el nuevo, para no agotar
+        la VRAM en GPUs con poca memoria."""
         if self._active is not None and self._active is not engine:
             previous = self._instances.get(self._active)
             if previous is not None:
